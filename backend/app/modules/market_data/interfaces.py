@@ -1,4 +1,5 @@
 """Interface for the market_data module. Market data ingestion and validation."""
+
 from __future__ import annotations
 
 from datetime import datetime

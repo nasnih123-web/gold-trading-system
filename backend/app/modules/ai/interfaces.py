@@ -1,4 +1,5 @@
 """Interface for the ai module. Provider-agnostic LLM gateway (OpenRouter, Groq, ...). Not in tick hot path."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

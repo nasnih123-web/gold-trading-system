@@ -16,3 +16,16 @@ JSON Schemas for core contracts are generated into `shared/schemas/*.schema.json
 | GET | /trading/risk | yes | RiskConfiguration with all nulls, enabled=false |
 
 Contracts (Pydantic, `app/schemas/contracts.py`): MarketData, Instrument, Strategy, TradingSignal, Order, RiskConfiguration, SystemHealth. Validation rules: aware datetimes normalized to UTC, ask ≥ bid, order volume > 0, idempotency_key ≥ 8 chars, signal confidence 0..1, `extra="forbid"`.
+
+## Phase 1 increment 1 additions
+| Method | Path | Notes |
+|---|---|---|
+| GET | /strategies?include_archived | seeds 3 templates on first call |
+| GET | /strategies/templates | template definitions |
+| POST | /strategies/validate | `{valid, errors[]}` |
+| POST | /strategies | `{name, definition, source_type?, source_code?}` → 201 |
+| GET | /strategies/{id} | with version list |
+| POST | /strategies/{id}/versions · /duplicate · /archive?archived= | immutable versions |
+| POST | /backtests | `{strategy_version_id | definition, data_source DEMO|CSV, csv?, symbol, timeframe, bars, initial_capital, volume_lots, contract_size (required), spread, slippage, commission_per_lot, oos_fraction, monte_carlo_runs}` |
+| GET | /backtests | last runs with metrics |
+| PUT | /trading/risk/draft | saves draft; `enabled` stays false |

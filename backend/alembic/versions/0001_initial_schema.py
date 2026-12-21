@@ -18,9 +18,18 @@ branch_labels = None
 depends_on = None
 
 
+# Frozen list: this revision must only ever create the Phase 0 tables, even as the ORM grows.
+PHASE0_TABLES = ["users", "instruments", "market_ticks", "trading_accounts", "strategies", "strategy_versions",
+                 "trading_signals", "orders", "risk_configurations", "audit_logs"]
+
+
+def _tables():  # type: ignore[no-untyped-def]
+    return [Base.metadata.tables[n] for n in PHASE0_TABLES]
+
+
 def upgrade() -> None:
-    Base.metadata.create_all(bind=op.get_bind())
+    Base.metadata.create_all(bind=op.get_bind(), tables=_tables())
 
 
 def downgrade() -> None:
-    Base.metadata.drop_all(bind=op.get_bind())
+    Base.metadata.drop_all(bind=op.get_bind(), tables=_tables())

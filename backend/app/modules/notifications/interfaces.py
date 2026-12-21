@@ -1,4 +1,5 @@
 """Interface for the notifications module. In-app + Telegram notifications."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

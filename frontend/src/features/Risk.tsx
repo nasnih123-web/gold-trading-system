@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useBackend } from "@/hooks/useBackend";
+import { apiGet, apiPut, type RiskState } from "@/services/api";
 import { Lock, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Badge, Button, Card, Field, Notice, PageHeader, Switch, inputCls } from "@/design-system/ui";
@@ -17,19 +19,38 @@ export default function Risk() {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [news, setNews] = useState(true);
   const [sessions, setSessions] = useState({ asia: false, london: true, ny: true });
+  const be = useBackend();
+  const [status, setStatus] = useState<RiskState["status"] | "OFFLINE">("OFFLINE");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (be.status !== "up") return;
+    apiGet<RiskState>("/trading/risk").then((r) => {
+      setStatus(r.status);
+      setVals(Object.fromEntries(FIELDS.filter(([k]) => k !== "consecutive_losses").map(([k]) => [k, r[k as keyof RiskState] == null ? "" : String(r[k as keyof RiskState])])));
+    }).catch(() => setStatus("OFFLINE"));
+  }, [be.status]);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const body = Object.fromEntries(FIELDS.filter(([k]) => k !== "consecutive_losses").map(([k]) => [k, vals[k]?.trim() ? vals[k].trim() : null]));
+      const r = await apiPut<RiskState>("/trading/risk/draft", body);
+      setStatus(r.status);
+      toast({ kind: "success", title: L("Draft saved to the database — NOT confirmed", "پیش‌نویس در پایگاه داده ذخیره شد — تأیید نشده"), body: L("Trading remains locked. Confirmation will be a separate, audited step.", "معاملات قفل می‌ماند. تأیید یک مرحله جدا و ثبت‌شده خواهد بود.") });
+    } catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); } finally { setSaving(false); }
+  };
   const complete = FIELDS.every(([k]) => vals[k]?.trim());
   return (
     <div>
       <PageHeader title={t("risk")} demo={false} subtitle={L("The risk engine is independent of strategies and AI. Unknown state = fail closed.", "موتور ریسک مستقل از استراتژی و AI است. وضعیت نامعلوم = قفل.")} />
       <div className="mb-3 grid gap-3 md:grid-cols-3">
         <div className="panel flex items-center gap-3 p-4"><Lock className="text-warn" /><div><div className="text-[13px] font-semibold">{t("tradingLocked")}</div><div className="text-[12px] text-fg-3">{L("All execution modes", "همه حالت‌های اجرا")}</div></div></div>
-        <div className="panel flex items-center gap-3 p-4"><ShieldCheck className={complete ? "text-pos" : "text-fg-3"} /><div><div className="text-[13px] font-semibold">{L("Policy status", "وضعیت سیاست")}</div><div className="text-[12px] text-fg-3">{complete ? L("Draft complete — not confirmed", "پیش‌نویس کامل — تأیید نشده") : L("Not configured", "پیکربندی نشده")}</div></div></div>
+        <div className="panel flex items-center gap-3 p-4"><ShieldCheck className={complete ? "text-pos" : "text-fg-3"} /><div><div className="text-[13px] font-semibold">{L("Policy status", "وضعیت سیاست")}</div><div className="text-[12px] text-fg-3">{status === "DRAFT" ? (complete ? L("Draft complete — not confirmed", "پیش‌نویس کامل — تأیید نشده") : L("Draft saved — incomplete", "پیش‌نویس ذخیره شده — ناقص")) : status === "OFFLINE" || status === "UNAVAILABLE" ? L("Backend/database unavailable", "Backend یا پایگاه داده در دسترس نیست") : L("Not configured", "پیکربندی نشده")}</div></div></div>
         <div className="panel p-4 text-[12px] text-fg-3">{L("Owner capital is under $100. With micro lots (0.01) on XAUUSD a single $1 move ≈ $1 P&L — limits must be set deliberately.", "سرمایه مالک زیر ۱۰۰ دلار است. با میکرولات (۰٫۰۱) در XAUUSD هر ۱ دلار حرکت ≈ ۱ دلار سود/زیان — حدود باید آگاهانه تعیین شوند.")}</div>
       </div>
       <div className="grid gap-3 xl:grid-cols-[1fr_380px]">
         <Card title={L("Limits", "محدودیت‌ها")} subtitle={L("Empty by design. No value is pre-filled or assumed.", "عمداً خالی. هیچ مقداری از پیش پر یا فرض نشده است.")}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {FIELDS.map(([k, en, fa]) => <Field key={k} label={L(en, fa)}>{(id) => <input id={id} className={`${inputCls} num`} inputMode="decimal" placeholder={L("not set", "تعیین نشده")} value={vals[k] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [k]: e.target.value }))} />}</Field>)}
+            {FIELDS.map(([k, en, fa]) => <Field key={k} label={L(en, fa)}>{(id) => <input id={id} className={`${inputCls} num`} inputMode="decimal" placeholder={k === "consecutive_losses" ? L("Phase 2", "فاز دو") : L("not set", "تعیین نشده")} disabled={k === "consecutive_losses"} value={vals[k] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [k]: e.target.value }))} />}</Field>)}
           </div>
         </Card>
         <div className="grid content-start gap-3">
@@ -46,7 +67,7 @@ export default function Risk() {
             <Badge className="mt-2">{L("enforced in Phase 1+", "اعمال از فاز یک")}</Badge>
           </Card>
           <Notice tone="warn">{L("Saving here never unlocks trading in Phase 0. Confirmation by the owner will be a separate, audited step.", "ذخیره در اینجا در فاز صفر هرگز معاملات را باز نمی‌کند. تأیید مالک یک مرحله جدا و ثبت‌شده خواهد بود.")}</Notice>
-          <Button variant="primary" onClick={() => toast({ kind: "info", title: L("Draft kept locally — NOT confirmed", "پیش‌نویس محلی نگه داشته شد — تأیید نشده"), body: L("Values are not stored as owner-approved. Trading remains locked.", "مقادیر به‌عنوان تأییدشده ثبت نمی‌شوند. معاملات قفل می‌ماند.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
+          <Button variant="primary" onClick={save} disabledReason={saving ? L("Saving…", "در حال ذخیره…") : status === "OFFLINE" || status === "UNAVAILABLE" ? L("Backend/database unavailable", "Backend یا پایگاه داده در دسترس نیست") : undefined}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
         </div>
       </div>
     </div>

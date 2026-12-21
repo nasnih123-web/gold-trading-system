@@ -2,6 +2,7 @@
 
 Prices here are synthetic and must never be presented as real quotes.
 """
+
 from __future__ import annotations
 
 import random
@@ -31,14 +32,26 @@ def instrument_id(symbol: str):  # type: ignore[no-untyped-def]
 def list_instruments() -> list[dict]:
     out = []
     for sym, en, fa, market, cat, quote, base, _ in INSTRUMENTS:
-        out.append({
-            "id": str(instrument_id(sym)), "symbol": sym, "name": en, "name_fa": fa,
-            "market": market, "category": cat, "quote_currency": quote, "base_currency": base,
-            # Unknown specs stay None - we do not guess broker contract specs.
-            "precision": None, "contract_size": None, "minimum_volume": None,
-            "volume_step": None, "tick_size": None,
-            "source_metadata": {"provider": DEMO_PROVIDER}, "is_demo": True,
-        })
+        out.append(
+            {
+                "id": str(instrument_id(sym)),
+                "symbol": sym,
+                "name": en,
+                "name_fa": fa,
+                "market": market,
+                "category": cat,
+                "quote_currency": quote,
+                "base_currency": base,
+                # Unknown specs stay None - we do not guess broker contract specs.
+                "precision": None,
+                "contract_size": None,
+                "minimum_volume": None,
+                "volume_step": None,
+                "tick_size": None,
+                "source_metadata": {"provider": DEMO_PROVIDER},
+                "is_demo": True,
+            }
+        )
     return out
 
 
@@ -51,13 +64,21 @@ def quotes(now: datetime | None = None) -> list[dict]:
         drift = Decimal(str(round(rnd.uniform(-0.004, 0.004), 6)))
         last = (refd * (1 + drift)).quantize(Decimal("0.01"))
         spread = (refd * Decimal("0.0002")).quantize(Decimal("0.01"))
-        out.append({
-            "instrument_id": str(instrument_id(sym)), "symbol": sym, "provider_id": DEMO_PROVIDER,
-            "bid": str(last - spread / 2), "ask": str(last + spread / 2), "last_price": str(last),
-            "change_pct": str((drift * 100).quantize(Decimal("0.01"))),
-            "event_timestamp": now.isoformat(), "received_timestamp": now.isoformat(),
-            "data_quality": "DEMO", "is_demo": True,
-        })
+        out.append(
+            {
+                "instrument_id": str(instrument_id(sym)),
+                "symbol": sym,
+                "provider_id": DEMO_PROVIDER,
+                "bid": str(last - spread / 2),
+                "ask": str(last + spread / 2),
+                "last_price": str(last),
+                "change_pct": str((drift * 100).quantize(Decimal("0.01"))),
+                "event_timestamp": now.isoformat(),
+                "received_timestamp": now.isoformat(),
+                "data_quality": "DEMO",
+                "is_demo": True,
+            }
+        )
     return out
 
 
@@ -73,8 +94,16 @@ def candles(symbol: str, timeframe: str = "H1", count: int = 300) -> list[dict]:
         c = o * (1 + rnd.gauss(0, 0.0025))
         h = max(o, c) * (1 + abs(rnd.gauss(0, 0.0012)))
         lo = min(o, c) * (1 - abs(rnd.gauss(0, 0.0012)))
-        out.append({"t": t.isoformat(), "o": round(o, 2), "h": round(h, 2), "l": round(lo, 2),
-                    "c": round(c, 2), "v": rnd.randint(100, 5000)})
+        out.append(
+            {
+                "t": t.isoformat(),
+                "o": round(o, 2),
+                "h": round(h, 2),
+                "l": round(lo, 2),
+                "c": round(c, 2),
+                "v": rnd.randint(100, 5000),
+            }
+        )
         price = c
         t += timedelta(minutes=minutes)
     return out

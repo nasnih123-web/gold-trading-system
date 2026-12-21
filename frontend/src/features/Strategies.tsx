@@ -1,23 +1,35 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, Copy, GitCompare, History, LayoutGrid, Plus, Rows3 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Badge, Button, Card, DataTable, Modal, PageHeader, Segmented, Switch } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { strategies as seed } from "@/mocks/data";
+import { useBackend } from "@/hooks/useBackend";
+import { apiGet, apiPost, type StrategyRow } from "@/services/api";
+
+const fromApi = (r: StrategyRow) => ({
+  id: r.id, name: r.name, version: r.version ?? 0, instrument: "any", tf: "any", type: r.source_type ?? "DSL",
+  status: r.archived ? "archived" : r.status.toLowerCase(), win: null, pf: null, dd: null, trades: r.backtest_runs,
+  backtest: r.backtest_runs ? "run" : "not_run", validation: (r.validation_status ?? "unvalidated").toLowerCase(), updated: r.updated_at, live: true,
+});
 
 type S = (typeof seed)[number];
 export default function Strategies() {
   const { L, t, fmtDate } = useI18n();
   const nav = useNavigate();
   const [view, setView] = useState<"table" | "cards">("table");
+  const be = useBackend();
   const [list, setList] = useState<S[]>(seed);
+  const [live, setLive] = useState(false);
+  const load = useCallback(() => apiGet<StrategyRow[]>("/strategies?include_archived=true").then((r) => { setList(r.map(fromApi) as S[]); setLive(true); }).catch(() => setLive(false)), []);
+  useEffect(() => { if (be.status === "up") void load(); }, [be.status, load]);
   const [hist, setHist] = useState<S | null>(null);
   const [sel, setSel] = useState<string[]>([]);
   const dash = <span className="text-fg-3" title={L("No validated backtest yet — not fabricated.", "بک‌تست معتبری وجود ندارد — عدد ساختگی نمایش داده نمی‌شود.")}>—</span>;
   const vtone = (v: string) => (v === "valid" ? "pos" : v === "invalid" ? "neg" : "neutral") as "pos" | "neg" | "neutral";
-  const dup = (s: S) => { setList((l) => [...l, { ...s, id: s.id + "-copy" + l.length, name: s.name + " (copy)", version: 1, status: "draft" }]); toast({ kind: "success", title: L("Duplicated (local demo)", "کپی شد (نمایشی محلی)") }); };
-  const archive = (s: S) => setList((l) => l.map((x) => (x.id === s.id ? { ...x, status: x.status === "archived" ? "draft" : "archived" } : x)));
+  const dup = (s: S) => { if (live) { void apiPost(`/strategies/${s.id}/duplicate`, {}).then(load).then(() => toast({ kind: "success", title: L("Duplicated", "کپی شد") })); return; } setList((l) => [...l, { ...s, id: s.id + "-copy" + l.length, name: s.name + " (copy)", version: 1, status: "draft" }]); toast({ kind: "success", title: L("Duplicated (local demo)", "کپی شد (نمایشی محلی)") }); };
+  const archive = (s: S) => live ? void apiPost(`/strategies/${s.id}/archive?archived=${s.status !== "archived"}`, {}).then(load) : setList((l) => l.map((x) => (x.id === s.id ? { ...x, status: x.status === "archived" ? "draft" : "archived" } : x)));
   const actions = (s: S) => (
     <div className="flex items-center gap-1">
       <Switch label={L("Active (paper)", "فعال (کاغذی)")} checked={s.status === "paper"} disabled={s.status === "archived" || s.validation !== "valid"} onChange={(v) => { setList((l) => l.map((x) => (x.id === s.id ? { ...x, status: v ? "paper" : "draft" } : x))); toast({ kind: "info", title: L("Paper status only — no signals are generated in Phase 0.", "فقط وضعیت کاغذی — در فاز صفر سیگنالی تولید نمی‌شود.") }); }} />
@@ -29,14 +41,14 @@ export default function Strategies() {
   );
   return (
     <div>
-      <PageHeader title={t("strategies")} subtitle={L("Performance columns stay empty until a real, validated backtest exists.", "تا زمان وجود بک‌تست واقعی و معتبر، ستون‌های عملکرد خالی می‌مانند.")}
+      <PageHeader title={t("strategies")} demo={!live} subtitle={L("Performance columns stay empty until a real, validated backtest exists.", "تا زمان وجود بک‌تست واقعی و معتبر، ستون‌های عملکرد خالی می‌مانند.")}
         actions={<>
           <Segmented label="View" size="sm" value={view} onChange={setView} options={[{ value: "table", label: "▤ " + L("Table", "جدول") }, { value: "cards", label: "▦ " + L("Cards", "کارت") }]} />
           <Button icon={<GitCompare size={15} />} disabledReason={sel.length < 2 ? L("Select two strategies", "دو استراتژی انتخاب کنید") : undefined} onClick={() => toast({ kind: "info", title: t("phaseNext") })}>{L("Compare", "مقایسه")}</Button>
           <Button variant="primary" icon={<Plus size={15} />} onClick={() => nav("/builder")}>{L("New strategy", "استراتژی جدید")}</Button>
         </>} />
       {view === "table" ? (
-        <Card bodyClass="p-0" demo title={<span className="flex items-center gap-2"><Rows3 size={15} />{L("All strategies", "همه استراتژی‌ها")}</span>}>
+        <Card bodyClass="p-0" demo={!live} title={<span className="flex items-center gap-2"><Rows3 size={15} />{L("All strategies", "همه استراتژی‌ها")}</span>}>
           <DataTable caption="Strategies" rowKey={(r) => r.id} rows={list} columns={[
             { key: "x", header: "", render: (r) => <input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.includes(r.id)} onChange={() => setSel((s) => s.includes(r.id) ? s.filter((y) => y !== r.id) : [...s, r.id])} className="accent-[var(--gold)]" /> },
             { key: "n", header: L("Name", "نام"), sort: (r) => r.name, render: (r) => <b>{r.name}</b> },
@@ -45,8 +57,8 @@ export default function Strategies() {
             { key: "ty", header: L("Type", "نوع"), render: (r) => <span className="text-fg-2">{r.type}</span> },
             { key: "st", header: L("Status", "وضعیت"), render: (r) => <Badge tone={r.status === "paper" ? "teal" : r.status === "archived" ? "neutral" : "gold"}>{r.status}</Badge> },
             { key: "w", header: L("Win rate", "نرخ برد"), render: () => dash }, { key: "pf", header: "PF", render: () => dash }, { key: "dd", header: "DD", render: () => dash },
-            { key: "tr", header: L("Trades", "معاملات"), num: true, render: (r) => r.trades },
-            { key: "bt", header: L("Backtest", "بک‌تست"), render: () => <Badge>{L("not run", "اجرا نشده")}</Badge> },
+            { key: "tr", header: L("Backtests", "بک‌تست‌ها"), num: true, render: (r) => r.trades },
+            { key: "bt", header: L("Backtest", "بک‌تست"), render: (r) => r.trades ? <Button size="sm" variant="ghost" onClick={() => nav("/backtest")}>{L("open", "مشاهده")}</Button> : <Badge>{L("not run", "اجرا نشده")}</Badge> },
             { key: "va", header: L("Validation", "اعتبارسنجی"), render: (r) => <Badge tone={vtone(r.validation)}>{r.validation}</Badge> },
             { key: "a", header: "", render: actions },
           ]} />
@@ -54,7 +66,7 @@ export default function Strategies() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
           {list.map((s) => (
-            <Card key={s.id} title={<span className="flex items-center gap-2"><LayoutGrid size={14} />{s.name}</span>} subtitle={`v${s.version} · ${s.instrument} · ${s.tf} · ${s.type}`} demo>
+            <Card key={s.id} title={<span className="flex items-center gap-2"><LayoutGrid size={14} />{s.name}</span>} subtitle={`v${s.version} · ${s.instrument} · ${s.tf} · ${s.type}`} demo={!live}>
               <div className="flex flex-wrap gap-1.5"><Badge tone={s.status === "paper" ? "teal" : "gold"}>{s.status}</Badge><Badge tone={vtone(s.validation)}>{s.validation}</Badge><Badge>{L("backtest: not run", "بک‌تست: اجرا نشده")}</Badge></div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[12px]">{["Win rate", "PF", "Max DD"].map((k) => <div key={k} className="rounded-lg bg-surface-2 py-2"><div className="text-fg-3">{k}</div><div>—</div></div>)}</div>
               <div className="mt-3">{actions(s)}</div>

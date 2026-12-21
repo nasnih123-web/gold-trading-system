@@ -3,6 +3,7 @@
 There is intentionally NO broker adapter implementation and NO order-routing function in the
 codebase. This module documents and enforces that invariant so tests can assert it.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

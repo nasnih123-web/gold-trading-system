@@ -20,3 +20,27 @@ def client() -> TestClient:
 @pytest.fixture
 def auth() -> dict[str, str]:
     return {"X-GTS-Token": TOKEN}
+
+
+@pytest.fixture
+def db_client():  # type: ignore[no-untyped-def]
+    """TestClient whose DB is a fresh shared in-memory SQLite with the full schema."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    import app.models  # noqa: F401
+    from app.database.base import Base
+    from app.database.session import get_session
+
+    engine = create_engine("sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    maker = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def override():  # type: ignore[no-untyped-def]
+        with maker() as s:
+            yield s
+
+    application = create_app()
+    application.dependency_overrides[get_session] = override
+    return TestClient(application)

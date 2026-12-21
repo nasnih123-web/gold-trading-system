@@ -2,6 +2,7 @@
 
 Rules: money/prices are Decimal; timestamps are timezone-aware UTC; unknown specs are None.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -165,8 +166,14 @@ class RiskConfiguration(Contract):
         return all(
             getattr(self, f) is not None
             for f in (
-                "risk_per_trade", "daily_loss_limit", "weekly_loss_limit", "monthly_loss_limit",
-                "maximum_drawdown", "aggregate_risk_limit", "maximum_positions", "maximum_leverage",
+                "risk_per_trade",
+                "daily_loss_limit",
+                "weekly_loss_limit",
+                "monthly_loss_limit",
+                "maximum_drawdown",
+                "aggregate_risk_limit",
+                "maximum_positions",
+                "maximum_leverage",
             )
         )
 

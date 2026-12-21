@@ -25,5 +25,10 @@ def candles(symbol: str, timeframe: TF = "H1", count: int = 300) -> dict:
     if symbol not in {i[0] for i in demo_data.INSTRUMENTS}:
         raise HTTPException(404, "Unknown symbol")
     count = max(10, min(count, 2000))
-    return {"symbol": symbol, "timeframe": timeframe, "data_quality": "DEMO", "is_demo": True,
-            "candles": demo_data.candles(symbol, timeframe, count)}
+    return {
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "data_quality": "DEMO",
+        "is_demo": True,
+        "candles": demo_data.candles(symbol, timeframe, count),
+    }

@@ -1,4 +1,5 @@
 """Interface for the audit module. Audit trail of security/config/trading events."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

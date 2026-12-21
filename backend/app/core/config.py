@@ -1,4 +1,5 @@
 """Application settings. Values come from environment variables prefixed GTS_."""
+
 from __future__ import annotations
 
 from functools import lru_cache

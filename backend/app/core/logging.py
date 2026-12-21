@@ -1,4 +1,5 @@
 """Logging with secret redaction."""
+
 from __future__ import annotations
 
 import logging

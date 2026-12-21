@@ -5,6 +5,7 @@ process (env GTS_LOCAL_API_TOKEN) and the WebView (via a Tauri command). Every r
 /api/v1/health/live must present it in the `X-GTS-Token` header. Comparison is constant-time.
 Fail closed: if no token is configured outside the test environment, requests are rejected.
 """
+
 from __future__ import annotations
 
 import hmac

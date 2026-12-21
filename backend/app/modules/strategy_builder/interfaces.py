@@ -1,4 +1,5 @@
 """Interface for the strategy_builder module. Rule definitions (visual/DSL/NL). Imported code is parsed only, never executed."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

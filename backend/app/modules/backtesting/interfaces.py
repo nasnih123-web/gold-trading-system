@@ -1,4 +1,5 @@
 """Interface for the backtesting module. Backtest engine contracts (Phase 1+)."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

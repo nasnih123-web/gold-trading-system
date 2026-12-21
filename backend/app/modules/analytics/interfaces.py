@@ -1,4 +1,5 @@
 """Interface for the analytics module. Performance metrics."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

@@ -1,4 +1,5 @@
 """Interface for the news module. Economic calendar and news sources."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

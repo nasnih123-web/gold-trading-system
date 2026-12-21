@@ -1,4 +1,5 @@
 """Interface for the execution module. Order execution contracts. Phase 0: NO implementation exists."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

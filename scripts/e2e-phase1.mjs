@@ -1,0 +1,25 @@
+import { chromium } from "playwright";
+const OUT = process.argv[2]; const lang = process.argv[3] ?? "en";
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript((p) => localStorage.setItem("gts.prefs.v1", JSON.stringify(p)), { lang, theme: "dark", onboarded: true, glass: "auto", motion: "reduced" });
+const page = await ctx.newPage(); const errs = [];
+page.on("pageerror", (e) => errs.push(String(e))); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+await page.goto("http://127.0.0.1:4173/#/backtest"); await page.waitForTimeout(2500);
+const en = lang === "en";
+await page.getByLabel(en ? "Contract size (units/lot)" : "اندازه قرارداد (واحد/لات)").fill("100");
+await page.getByLabel(en ? "Commission / lot / side" : "کمیسیون هر لات هر طرف").fill("3.5");
+const t0 = Date.now();
+await page.getByRole("button", { name: en ? /Run backtest/ : /اجرای بک‌تست/ }).click();
+await page.waitForSelector("text=DEMO DATA", { timeout: 60000 }); const ms = Date.now() - t0;
+await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/p1-${lang}-backtest-summary.png` });
+const tabs = en ? ["Equity curve", "Monte Carlo", "Trade history"] : ["منحنی سرمایه", "Monte Carlo", "تاریخچه معاملات"];
+for (const [i, n] of tabs.entries()) { await page.getByRole("tab", { name: n }).click(); await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/p1-${lang}-backtest-${["equity", "montecarlo", "trades"][i]}.png` }); }
+const metrics = await page.evaluate(() => [...document.querySelectorAll(".panel.p-3")].slice(0, 12).map((e) => e.textContent));
+await page.goto("http://127.0.0.1:4173/#/strategies"); await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/p1-${lang}-strategies.png` });
+await page.goto("http://127.0.0.1:4173/#/risk"); await page.waitForTimeout(1500);
+await page.getByLabel(en ? "Risk per trade (%)" : "ریسک هر معامله (٪)").fill("1");
+await page.getByRole("button", { name: en ? "Save draft" : "ذخیره پیش‌نویس" }).click(); await page.waitForTimeout(1200);
+await page.screenshot({ path: `${OUT}/p1-${lang}-risk-saved.png` });
+console.log(JSON.stringify({ backtest_ms: ms, metrics, errors: errs }, null, 1));
+await b.close();

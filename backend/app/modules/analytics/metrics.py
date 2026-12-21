@@ -3,6 +3,7 @@
 Pure functions over Decimal P&L lists. They return None when the sample cannot support a value,
 instead of fabricating one.
 """
+
 from __future__ import annotations
 
 from decimal import Decimal

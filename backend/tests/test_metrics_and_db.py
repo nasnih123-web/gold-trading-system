@@ -21,13 +21,37 @@ def test_schema_creates_all_tables():
     eng = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(eng)
     tables = set(inspect(eng).get_table_names())
-    assert {"users", "instruments", "market_ticks", "trading_accounts", "strategies", "strategy_versions",
-            "trading_signals", "orders", "risk_configurations", "audit_logs"} <= tables
+    assert {
+        "users",
+        "instruments",
+        "market_ticks",
+        "trading_accounts",
+        "strategies",
+        "strategy_versions",
+        "trading_signals",
+        "orders",
+        "risk_configurations",
+        "audit_logs",
+    } <= tables
 
 
 def test_protocols_importable():
     import importlib
 
-    for mod in ["market_data", "instruments", "strategies", "strategy_builder", "backtesting", "optimization",
-                "execution", "risk_management", "portfolio", "ai", "news", "notifications", "analytics", "audit"]:
+    for mod in [
+        "market_data",
+        "instruments",
+        "strategies",
+        "strategy_builder",
+        "backtesting",
+        "optimization",
+        "execution",
+        "risk_management",
+        "portfolio",
+        "ai",
+        "news",
+        "notifications",
+        "analytics",
+        "audit",
+    ]:
         importlib.import_module(f"app.modules.{mod}.interfaces")

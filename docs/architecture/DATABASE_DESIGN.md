@@ -17,3 +17,5 @@ Conventions: UUID PKs; `NUMERIC(28,10)` for every price/amount (`Decimal` in Pyt
 | audit_logs | change history | before/after JSON, category, actor |
 
 Phase 1 note: the initial migration uses `create_all`; all later migrations must be explicit autogenerate+review. Consider TimescaleDB for `market_ticks` if tick volume grows.
+
+| backtest_runs (0002) | stored backtests: inputs, data_source DEMO/CSV, summary | explicit migration; index (user_id, created_at) |

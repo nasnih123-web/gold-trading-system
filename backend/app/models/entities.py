@@ -141,3 +141,20 @@ class AuditLog(IdMixin, Base):
     entity_id: Mapped[str | None] = mapped_column(String(60))
     before: Mapped[dict | None] = mapped_column(JSON)
     after: Mapped[dict | None] = mapped_column(JSON)
+
+
+class BacktestRun(IdMixin, Base):
+    """A completed backtest. Stores inputs and the summarized result; data_source says what it ran on."""
+
+    __tablename__ = "backtest_runs"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    strategy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategy_versions.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    data_source: Mapped[str] = mapped_column(String(20))  # DEMO | CSV
+    bar_count: Mapped[int]
+    config: Mapped[dict] = mapped_column(JSON)
+    summary: Mapped[dict] = mapped_column(JSON)  # metrics, in/out-of-sample, monte carlo, warnings
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    __table_args__ = (Index("ix_backtest_runs_user_created", "user_id", "created_at"),)
