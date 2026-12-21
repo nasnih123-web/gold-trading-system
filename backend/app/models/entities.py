@@ -156,6 +156,13 @@ class BacktestRun(IdMixin, Base):
     config: Mapped[dict] = mapped_column(JSON)
     summary: Mapped[dict] = mapped_column(JSON)  # metrics, in/out-of-sample, monte carlo, warnings
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Reproducibility (Increment 4): same engine + same data + same config must give the same result hash.
+    dataset_id: Mapped[UUID | None] = mapped_column(ForeignKey("market_datasets.id"))
+    data_class: Mapped[str | None] = mapped_column(String(10))
+    engine_version: Mapped[str | None] = mapped_column(String(20))
+    data_sha256: Mapped[str | None] = mapped_column(String(64))
+    config_sha256: Mapped[str | None] = mapped_column(String(64))
+    result_sha256: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (Index("ix_backtest_runs_user_created", "user_id", "created_at"),)
 
@@ -185,3 +192,34 @@ class ContractSpec(IdMixin, TimestampMixin, Base):
     verification: Mapped[str] = mapped_column(String(12), default="UNVERIFIED")  # VERIFIED | UNVERIFIED
     source: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime | None]
+
+
+class MarketDataset(IdMixin, Base):
+    """An immutable set of OHLC candles. `data_class` separates synthetic, fixture and owner-declared real data."""
+
+    __tablename__ = "market_datasets"
+    __table_args__ = (UniqueConstraint("user_id", "symbol", "timeframe", "data_sha256", name="uq_market_datasets_user_content"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    data_class: Mapped[str] = mapped_column(String(10))  # DEMO | FIXTURE | REAL (REAL = declared by the owner)
+    source_label: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str | None] = mapped_column(String(255))
+    file_sha256: Mapped[str | None] = mapped_column(String(64))  # raw upload bytes
+    data_sha256: Mapped[str] = mapped_column(String(64))  # canonical candles - what backtests hash
+    bar_count: Mapped[int]
+    first_bar: Mapped[datetime]
+    last_bar: Mapped[datetime]
+    timezone: Mapped[str] = mapped_column(String(40), default="UTC")
+    validation: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class MarketCandle(Base):
+    __tablename__ = "market_candles"
+    dataset_id: Mapped[UUID] = mapped_column(ForeignKey("market_datasets.id", ondelete="CASCADE"), primary_key=True)
+    t: Mapped[datetime] = mapped_column(primary_key=True)
+    o: Mapped[Decimal]
+    h: Mapped[Decimal]
+    l: Mapped[Decimal]  # noqa: E741
+    c: Mapped[Decimal]

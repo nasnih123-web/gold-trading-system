@@ -3,7 +3,7 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "@/app/App";
 
-const ROUTES = ["/", "/markets", "/chart", "/desk", "/trades", "/strategies", "/builder", "/backtest", "/ai", "/accounts", "/funds", "/news", "/analytics", "/risk", "/notifications", "/health", "/settings"];
+const ROUTES = ["/", "/markets", "/chart", "/desk", "/trades", "/strategies", "/builder", "/backtest", "/data", "/ai", "/accounts", "/funds", "/news", "/analytics", "/risk", "/notifications", "/health", "/settings"];
 
 beforeEach(() => { localStorage.clear(); window.location.hash = "#/"; });
 
@@ -56,6 +56,14 @@ describe("trading safety in the UI", () => {
     render(<App initial={{ lang: "en", onboarded: true }} />);
     expect(await screen.findByRole("button", { name: /Run backtest/ }, { timeout: 4000 })).toBeDisabled();
     expect(screen.getByText("No backtest has been run")).toBeInTheDocument();
+  });
+
+  it("historical data import refuses to run offline and has no default data class", async () => {
+    window.location.hash = "#/data";
+    render(<App initial={{ lang: "en", onboarded: true }} />);
+    const btn = await screen.findByRole("button", { name: /Validate & store/ }, { timeout: 4000 });
+    expect(btn).toBeDisabled();
+    for (const name of [/Test \/ fixture/, /Real market export/]) expect(screen.getByRole("radio", { name })).toHaveAttribute("aria-checked", "false");
   });
 
   it("risk limits are empty by default", async () => {

@@ -43,4 +43,6 @@ def db_client():  # type: ignore[no-untyped-def]
 
     application = create_app()
     application.dependency_overrides[get_session] = override
-    return TestClient(application)
+    client = TestClient(application)
+    client.engine = engine  # type: ignore[attr-defined]  # lets tests inspect / tamper with stored rows
+    return client

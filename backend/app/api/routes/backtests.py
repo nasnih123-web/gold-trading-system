@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import asdict, fields
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,12 +10,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.routes.datasets import get_owned, load_candles
 from app.api.routes.instruments import to_spec
 from app.database.session import get_session
-from app.models import BacktestRun, ContractSpec, StrategyVersion
+from app.models import AuditLog, BacktestRun, ContractSpec, StrategyVersion
 from app.modules.backtesting.csv_import import CsvError, parse_csv
-from app.modules.backtesting.engine import BacktestConfig, Candle, run_backtest, summarize
+from app.modules.backtesting.engine import ENGINE_VERSION, BacktestConfig, Candle, run_backtest, summarize
 from app.modules.instruments.contract import REQUIRED_FOR_SIZING
+from app.modules.market_data.store import candles_sha256, canonical_sha256
 from app.modules.optimization.walkforward import OptimizationError, walk_forward
 from app.modules.strategies.rules import StrategyDefinition
 from app.services import demo_data
@@ -30,7 +33,8 @@ class BacktestIn(BaseModel):
     definition: StrategyDefinition | None = None
     symbol: str = "XAUUSD"
     timeframe: Literal["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"] = "H1"
-    data_source: Literal["DEMO", "CSV"] = "DEMO"
+    data_source: Literal["DEMO", "CSV", "DATASET"] = "DEMO"
+    dataset_id: UUID | None = None
     bars: Annotated[int, Field(ge=50, le=20_000)] = 2000
     csv: str | None = Field(default=None, max_length=30_000_000)
     initial_capital: Annotated[Decimal, Field(gt=0)] = Decimal("100")
@@ -65,6 +69,8 @@ class BacktestIn(BaseModel):
             raise ValueError("give both tick_size and tick_value, or neither")
         if self.data_source == "CSV" and not self.csv:
             raise ValueError("data_source CSV requires csv")
+        if (self.data_source == "DATASET") != (self.dataset_id is not None):
+            raise ValueError("data_source DATASET requires dataset_id (and only then)")
         return self
 
 
@@ -86,7 +92,21 @@ def _definition(body: BacktestIn, db: Session) -> StrategyDefinition:
     return defn
 
 
-def _candles(body: BacktestIn) -> list[Candle]:
+class Data:
+    """Candles plus their provenance. data_class: DEMO | FIXTURE | REAL | UNDECLARED (inline CSV, not stored)."""
+
+    def __init__(self, candles: list[Candle], data_class: str, dataset_id: UUID | None) -> None:
+        self.candles, self.data_class, self.dataset_id = candles, data_class, dataset_id
+        self.sha256 = candles_sha256(candles)
+
+
+def _candles(body: BacktestIn, db: Session) -> Data:
+    if body.data_source == "DATASET":
+        assert body.dataset_id is not None
+        ds = get_owned(db, body.dataset_id)
+        if ds.symbol != body.symbol or ds.timeframe != body.timeframe:
+            raise HTTPException(422, f"dataset is {ds.symbol} {ds.timeframe}; request says {body.symbol} {body.timeframe}")
+        return Data(load_candles(db, ds), ds.data_class, ds.id)
     if body.data_source == "CSV":
         try:
             candles = parse_csv(body.csv or "")
@@ -94,11 +114,27 @@ def _candles(body: BacktestIn) -> list[Candle]:
             raise HTTPException(422, f"CSV: {exc}") from exc
         if len(candles) < 50:
             raise HTTPException(422, "CSV: at least 50 bars required")
-    else:
-        if body.symbol not in {i[0] for i in demo_data.INSTRUMENTS}:
-            raise HTTPException(404, "unknown symbol")
-        candles = _demo_candles(body.symbol, body.timeframe, body.bars)
-    return candles
+        return Data(candles, "UNDECLARED", None)
+    if body.symbol not in {i[0] for i in demo_data.INSTRUMENTS}:
+        raise HTTPException(404, "unknown symbol")
+    return Data(_demo_candles(body.symbol, body.timeframe, body.bars), "DEMO", None)
+
+
+def cfg_to_json(cfg: BacktestConfig) -> dict:
+    return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in asdict(cfg).items()}
+
+
+def cfg_from_json(d: dict) -> BacktestConfig:
+    kw: dict[str, Any] = {}
+    for f in fields(BacktestConfig):
+        v = d[f.name]
+        kw[f.name] = Decimal(v) if isinstance(v, str) and f.name != "sizing" else v
+    return BacktestConfig(**kw)
+
+
+def result_sha256(summary: dict) -> str:
+    keys = ("metrics", "in_sample", "out_of_sample", "monthly_returns", "monte_carlo", "trades")
+    return canonical_sha256({k: summary[k] for k in keys})
 
 
 def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
@@ -159,14 +195,17 @@ def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
 def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
     defn = _definition(body, db)
-    candles = _candles(body)
+    data = _candles(body, db)
+    candles = data.candles
     cfg, spec_meta = _config(body, db)
     result = run_backtest(defn, candles, cfg)
     summary = summarize(result, cfg, body.timeframe)
     summary["skipped_signals"] = result.skipped_too_small
     meta = {
         "data_source": body.data_source,
-        "is_demo": body.data_source == "DEMO",
+        "data_class": data.data_class,
+        "dataset_id": str(data.dataset_id) if data.dataset_id else None,
+        "is_demo": data.data_class == "DEMO",
         "bar_count": len(candles),
         "first_bar": candles[0].t.isoformat(),
         "last_bar": candles[-1].t.isoformat(),
@@ -181,12 +220,31 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
     }
     if spec_meta["verification"] != "VERIFIED":
         summary["warnings"].insert(0, "Contract specification UNVERIFIED: money figures depend on unconfirmed broker values.")
-    if body.data_source == "DEMO":
+    if data.data_class == "DEMO":
         summary["warnings"].insert(0, "Ran on synthetic DEMO candles - results say nothing about real market performance.")
+    elif data.data_class == "FIXTURE":
+        summary["warnings"].insert(0, "Ran on a FIXTURE dataset (test data) - not a market result.")
+    elif data.data_class == "UNDECLARED":
+        summary["warnings"].insert(
+            0, "Inline CSV is unclassified and not stored: import it as a dataset to classify it and reproduce this run."
+        )
     summary["skipped_margin"] = result.skipped_margin
+    engine_cfg = cfg_to_json(cfg)
+    config_doc = {
+        "request": body.model_dump(mode="json", exclude={"csv", "save", "definition"}),
+        "engine_config": engine_cfg,
+        "definition": defn.model_dump(mode="json"),
+    }
+    repro = {
+        "engine_version": ENGINE_VERSION,
+        "data_sha256": data.sha256,
+        "config_sha256": canonical_sha256(config_doc),
+        "result_sha256": result_sha256(summary),
+        "reproducible_from_storage": data.data_class in ("DEMO", "FIXTURE", "REAL"),
+    }
     run_id = None
     if body.save:
-        cfg_json = body.model_dump(mode="json", exclude={"csv", "definition"}) | {"definition": defn.model_dump(mode="json")}
+        cfg_json = config_doc
         r = BacktestRun(
             user_id=owner.id,
             strategy_version_id=body.strategy_version_id,
@@ -195,12 +253,18 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
             data_source=body.data_source,
             bar_count=len(candles),
             config=cfg_json,
+            dataset_id=data.dataset_id,
+            data_class=data.data_class,
+            engine_version=ENGINE_VERSION,
+            data_sha256=repro["data_sha256"],
+            config_sha256=repro["config_sha256"],
+            result_sha256=repro["result_sha256"],
             summary={k: summary[k] for k in ("metrics", "in_sample", "out_of_sample", "monte_carlo", "warnings")} | meta,
         )
         db.add(r)
         db.commit()
         run_id = str(r.id)
-    return {"id": run_id, **meta, **summary}
+    return {"id": run_id, **meta, **summary, "reproducibility": repro}
 
 
 class WalkForwardIn(BacktestIn):
@@ -214,7 +278,8 @@ class WalkForwardIn(BacktestIn):
 @router.post("/walk-forward")
 def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) -> dict:
     defn = _definition(body, db)
-    candles = _candles(body)
+    data = _candles(body, db)
+    candles = data.candles
     try:
         out = walk_forward(
             defn.model_dump(mode="json"),
@@ -229,15 +294,19 @@ def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) ->
     except OptimizationError as exc:
         raise HTTPException(422, str(exc)) from exc
     warnings = []
-    if body.data_source == "DEMO":
+    if data.data_class == "DEMO":
         warnings.append("Ran on synthetic DEMO candles - results say nothing about real market performance.")
+    elif data.data_class != "REAL":
+        warnings.append(f"Data class {data.data_class}: not a market result.")
     if out["efficiency"] is not None and out["efficiency"] < 0.5:
         warnings.append("Walk-forward efficiency below 0.5: optimised parameters do not hold up on unseen data.")
     if not out["params_stable_across_folds"]:
         warnings.append("Best parameters change from fold to fold: the edge is not stable.")
     return {
         "data_source": body.data_source,
-        "is_demo": body.data_source == "DEMO",
+        "data_class": data.data_class,
+        "dataset_id": str(data.dataset_id) if data.dataset_id else None,
+        "is_demo": data.data_class == "DEMO",
         "bar_count": len(candles),
         **out,
         "warnings": warnings,
@@ -260,6 +329,56 @@ def history(db: Session = Depends(get_session), limit: int = 20) -> list[dict]:
             "bar_count": r.bar_count,
             "strategy_version_id": str(r.strategy_version_id) if r.strategy_version_id else None,
             "metrics": r.summary.get("metrics"),
+            "data_class": r.data_class,
+            "dataset_id": str(r.dataset_id) if r.dataset_id else None,
+            "engine_version": r.engine_version,
+            "result_sha256": r.result_sha256,
         }
         for r in rows
     ]
+
+
+@router.post("/{run_id}/reproduce")
+def reproduce(run_id: UUID, db: Session = Depends(get_session)) -> dict:
+    """Re-run a stored backtest from its stored inputs and compare hashes. Nothing is overwritten."""
+    owner = get_or_create_owner(db)
+    run_row = db.get(BacktestRun, run_id)
+    if run_row is None or run_row.user_id != owner.id:
+        raise HTTPException(404, "backtest run not found")
+    cfg_doc = run_row.config or {}
+    if "engine_config" not in cfg_doc or not run_row.result_sha256:
+        raise HTTPException(409, "NOT_REPRODUCIBLE: run was stored before reproducibility data was recorded")
+    req = cfg_doc["request"]
+    if run_row.dataset_id:
+        ds = get_owned(db, run_row.dataset_id)
+        candles = load_candles(db, ds)
+    elif run_row.data_class == "DEMO":
+        candles = _demo_candles(req["symbol"], req["timeframe"], req["bars"])
+    else:
+        raise HTTPException(409, f"NOT_REPRODUCIBLE: data class {run_row.data_class} was not stored")
+    cfg = cfg_from_json(cfg_doc["engine_config"])
+    defn = StrategyDefinition.model_validate(cfg_doc["definition"])
+    summary = summarize(run_backtest(defn, candles, cfg), cfg, req["timeframe"])
+    data_sha, res_sha = candles_sha256(candles), result_sha256(summary)
+    db.add(
+        AuditLog(
+            user_id=owner.id,
+            category="SYSTEM",
+            action="backtest.reproduce",
+            entity_type="backtest_run",
+            entity_id=str(run_id),
+            after={"result_sha256": res_sha, "matches": res_sha == run_row.result_sha256},
+        )
+    )
+    db.commit()
+    return {
+        "run_id": str(run_id),
+        "data_class": run_row.data_class,
+        "data_match": data_sha == run_row.data_sha256,
+        "result_match": res_sha == run_row.result_sha256,
+        "reproducible": data_sha == run_row.data_sha256 and res_sha == run_row.result_sha256,
+        "engine_version_then": run_row.engine_version,
+        "engine_version_now": ENGINE_VERSION,
+        "data_sha256": {"then": run_row.data_sha256, "now": data_sha},
+        "result_sha256": {"then": run_row.result_sha256, "now": res_sha},
+    }

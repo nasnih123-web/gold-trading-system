@@ -12,7 +12,7 @@ import Onboarding from "@/features/Onboarding";
 const P = {
   Dashboard: lazy(() => import("@/features/Dashboard")), Markets: lazy(() => import("@/features/Markets")), Chart: lazy(() => import("@/features/ChartPage")),
   Desk: lazy(() => import("@/features/TradingDesk")), Trades: lazy(() => import("@/features/Trades")), Strategies: lazy(() => import("@/features/Strategies")),
-  Builder: lazy(() => import("@/features/Builder")), Backtest: lazy(() => import("@/features/Backtest")), AI: lazy(() => import("@/features/AICenter")),
+  Builder: lazy(() => import("@/features/Builder")), Backtest: lazy(() => import("@/features/Backtest")), Data: lazy(() => import("@/features/Datasets")), AI: lazy(() => import("@/features/AICenter")),
   Accounts: lazy(() => import("@/features/Accounts")), Funds: lazy(() => import("@/features/Funds")), News: lazy(() => import("@/features/News")),
   Analytics: lazy(() => import("@/features/Analytics")), Risk: lazy(() => import("@/features/Risk")), Notifications: lazy(() => import("@/features/Notifications")),
   Health: lazy(() => import("@/features/Health")), Settings: lazy(() => import("@/features/Settings")),
@@ -39,7 +39,7 @@ function Inner() {
             <Routes>
               <Route path="/" element={<P.Dashboard />} /><Route path="/markets" element={<P.Markets />} /><Route path="/chart" element={<P.Chart />} />
               <Route path="/desk" element={<P.Desk />} /><Route path="/trades" element={<P.Trades />} /><Route path="/strategies" element={<P.Strategies />} />
-              <Route path="/builder" element={<P.Builder />} /><Route path="/backtest" element={<P.Backtest />} /><Route path="/ai" element={<P.AI />} />
+              <Route path="/builder" element={<P.Builder />} /><Route path="/backtest" element={<P.Backtest />} /><Route path="/data" element={<P.Data />} /><Route path="/ai" element={<P.AI />} />
               <Route path="/accounts" element={<P.Accounts />} /><Route path="/funds" element={<P.Funds />} /><Route path="/news" element={<P.News />} />
               <Route path="/analytics" element={<P.Analytics />} /><Route path="/risk" element={<P.Risk />} /><Route path="/notifications" element={<P.Notifications />} />
               <Route path="/health" element={<P.Health />} /><Route path="/settings" element={<P.Settings />} />

@@ -1,0 +1,42 @@
+import { chromium } from "playwright";
+const OUT = process.argv[2]; const lang = process.argv[3] ?? "en"; const en = lang === "en"; const t = (a, b2) => (en ? a : b2);
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript((p) => localStorage.setItem("gts.prefs.v1", JSON.stringify(p)), { lang, theme: "dark", onboarded: true, glass: "auto", motion: "reduced" });
+const page = await ctx.newPage(); const errs = []; const out = {};
+page.on("pageerror", (e) => errs.push(String(e))); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+// 1) Historical Data: import FIXTURE file, store DEMO
+await page.goto("http://127.0.0.1:4173/#/data"); await page.waitForTimeout(1800);
+await page.locator('input[type="file"]').setInputFiles("/workspace/work/shots/fixture-xauusd-h1.csv");
+await page.getByLabel(t("Source", "منبع"), { exact: true }).fill("E2E fixture file (synthetic sine, not market data)");
+out.importDisabledWithoutClass = await page.getByRole("button", { name: t("Validate & store", "اعتبارسنجی و ذخیره") }).isDisabled();
+await page.getByRole("radio", { name: t("Test / fixture", "آزمایشی") }).click();
+await page.getByRole("button", { name: t("Validate & store", "اعتبارسنجی و ذخیره") }).click(); await page.waitForTimeout(2500);
+await page.getByRole("button", { name: t("Store DEMO dataset", "ذخیره دیتاست نمایشی") }).click(); await page.waitForTimeout(2500);
+out.fixtureRows = await page.locator("table >> text=FIXTURE").count(); out.demoRows = await page.locator("table >> text=DEMO").count();
+await page.screenshot({ path: `${OUT}/p1d-${lang}-datasets.png` });
+await page.locator("table").getByText("XAUUSD · H1").last().click(); await page.waitForTimeout(500);
+out.otherGapsShown = await page.getByText(/gaps that are not weekends/).count();
+await page.screenshot({ path: `${OUT}/p1d-${lang}-dataset-quality.png` });
+// 2) Backtest on stored datasets + reproduce
+await page.goto("http://127.0.0.1:4173/#/backtest"); await page.waitForTimeout(1800);
+await page.getByLabel(t("Contract size (units/lot)", "اندازه قرارداد (واحد/لات)")).fill("100");
+await page.getByRole("radio", { name: t("Stored dataset", "دیتاست ذخیره‌شده") }).click(); await page.waitForTimeout(800);
+const sel = page.getByLabel(t("Dataset", "دیتاست"), { exact: true });
+const runOn = async (cls) => {
+  const v = await sel.locator("option", { hasText: `[${cls}]` }).first().getAttribute("value");
+  await sel.selectOption(v);
+  await page.getByRole("button", { name: en ? /Run backtest/ : /اجرای بک‌تست/ }).click();
+  await page.waitForSelector(`text=${cls} DATA`, { timeout: 60000 }); await page.waitForTimeout(500);
+  await page.getByRole("button", { name: t("Re-run & compare", "اجرای مجدد و مقایسه") }).click();
+  await page.waitForSelector(t("text=REPRODUCED — identical result", "text=بازتولید شد — نتیجه یکسان"), { timeout: 60000 });
+  return true;
+};
+out.demoReproduced = await runOn("DEMO");
+await page.getByText(t("Reproducibility", "تکرارپذیری"), { exact: true }).scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/p1d-${lang}-backtest-reproduced.png` });
+out.fixtureReproduced = await runOn("FIXTURE");
+out.fixtureWarning = await page.getByText(/FIXTURE dataset \(test data\)/).count();
+await page.screenshot({ path: `${OUT}/p1d-${lang}-backtest-fixture.png` });
+out.mainOverflow = await page.evaluate(() => { const m = document.querySelector("main"); return m ? m.scrollWidth - m.clientWidth : -1; });
+out.errors = errs; console.log(JSON.stringify(out)); await b.close();

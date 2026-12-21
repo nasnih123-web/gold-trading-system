@@ -73,7 +73,7 @@ export interface Stats {
   average_win: string | null; average_loss: string | null; average_duration_bars: number | null;
 }
 export interface BacktestResult {
-  id: string | null; data_source: "DEMO" | "CSV"; is_demo: boolean; bar_count: number; first_bar: string; last_bar: string; execution_model: string;
+  id: string | null; data_source: "DEMO" | "CSV" | "DATASET"; is_demo: boolean; bar_count: number; first_bar: string; last_bar: string; execution_model: string;
   metrics: Stats & { max_drawdown: number | null; sharpe_ratio: number | null; final_equity: string; return_pct: number };
   in_sample: Stats; out_of_sample: Stats; monthly_returns: { month: string; return_pct: number | null }[];
   equity_curve: { t: string; equity: string }[]; drawdown_curve: { t: string; drawdown_pct: number }[];
@@ -82,6 +82,7 @@ export interface BacktestResult {
   trades: { direction: string; entry_time: string; exit_time: string; entry_price: string; exit_price: string; stop_loss: string; take_profit: string | null; volume: string; pnl: string; commission: string; exit_reason: string; segment: string }[];
   warnings: string[];
   contract_spec?: { source: "saved" | "inline"; verification: "VERIFIED" | "UNVERIFIED" }; skipped_signals?: number; skipped_margin?: number;
+  data_class?: DataClass; dataset_id?: string | null; reproducibility?: Reproducibility;
 }
 export interface RiskState {
   risk_per_trade: string | null; daily_loss_limit: string | null; weekly_loss_limit: string | null; monthly_loss_limit: string | null;
@@ -106,4 +107,21 @@ export interface PositionSizeResult {
   symbol: string; status: "OK" | "BELOW_MIN_VOLUME" | "INSUFFICIENT_MARGIN" | "INCOMPLETE_SPEC" | "INVALID_INPUT"; verification: "VERIFIED" | "UNVERIFIED";
   volume: string | null; risk_budget: string | null; loss_per_lot_at_stop: string | null; risk_at_volume: string | null; risk_pct_at_volume: string | null;
   risk_pct_at_min_volume: string | null; margin_required: string | null; missing_fields: string[]; reasons: string[];
+}
+
+// ---- Increment 4: historical data store & reproducibility
+export type DataClass = "DEMO" | "FIXTURE" | "REAL" | "UNDECLARED";
+export interface DatasetRow {
+  id: string; symbol: string; timeframe: string; data_class: Exclude<DataClass, "UNDECLARED">; source_label: string; original_filename: string | null;
+  file_sha256: string | null; data_sha256: string; bar_count: number; first_bar: string; last_bar: string; timezone: string; created_at: string; duplicate?: boolean;
+  validation: { bar_count: number; declared_step_minutes: number; modal_step_minutes: number | null; timeframe_matches: boolean | null; gaps_total: number;
+    gaps_weekend: number; gaps_other: number; largest_gap_minutes: number; gap_examples: [string, string][]; flat_bars: number; warnings: string[] };
+}
+export interface Reproducibility { engine_version: string; data_sha256: string; config_sha256: string; result_sha256: string; reproducible_from_storage: boolean }
+export interface ReproduceResult { run_id: string; reproducible: boolean; data_match: boolean; result_match: boolean; engine_version_then: string; engine_version_now: string;
+  data_sha256: { then: string; now: string }; result_sha256: { then: string; now: string } }
+export async function apiDelete(path: string): Promise<void> {
+  const c = await backendConfig();
+  const r = await fetch(`${c.baseUrl}/api/v1${path}`, { method: "DELETE", headers: { "X-GTS-Token": c.token } });
+  if (!r.ok) { const d = await r.json().catch(() => null); throw new ApiError(r.status, typeof d?.detail === "string" ? d.detail : `HTTP ${r.status}`); }
 }

@@ -25,6 +25,7 @@ from app.modules.instruments.contract import Spec, size_position
 from app.modules.strategies.rules import StrategyDefinition, compute_series, eval_group
 
 D = Decimal
+ENGINE_VERSION = "1.4.0"  # bump whenever fills, costs or sizing change: stored runs record it
 CENT = D("0.01")
 
 

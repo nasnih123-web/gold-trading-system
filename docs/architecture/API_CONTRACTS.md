@@ -35,3 +35,12 @@ Contracts (Pydantic, `app/schemas/contracts.py`): MarketData, Instrument, Strate
 |---|---|---|
 | POST | /backtests | new optional fields: `sizing fixed|risk`, `risk_pct`, `min_lot`, `lot_step`, `max_lot`; response adds `skipped_signals`, `sizing` |
 | POST | /backtests/walk-forward | backtest body + `grid {path: [values]}`, `objective profit_factor|expectancy|net_profit`, `min_trades`, `folds 2–10`, `train_ratio 1–6`. 422 on unknown path or > 200 combinations |
+
+## Increment 3 additions
+| GET | /instruments/specs · GET/PUT /instruments/{symbol}/spec · POST /instruments/{symbol}/position-size | see docs/INCREMENT_3_REPORT.md |
+
+## Increment 4 additions
+| POST | /datasets · /datasets/demo | import (mandatory data_class) / DEMO |
+| GET | /datasets · /datasets/{id} · /datasets/{id}/candles | read |
+| DELETE | /datasets/{id} | only if unused |
+| POST | /backtests/{id}/reproduce | re-run from storage and compare hashes |

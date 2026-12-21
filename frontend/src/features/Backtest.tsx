@@ -5,7 +5,8 @@ import { Badge, Button, Card, DataTable, Field, Notice, PageHeader, Segmented, S
 import { EChart, baseAxis } from "@/design-system/chart";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
-import { apiGet, apiPost, type BacktestResult, type Stats, type ContractSpecRow, type StrategyRow, type WalkForwardResult } from "@/services/api";
+import { apiGet, apiPost, type BacktestResult, type Stats, type ContractSpecRow, type DatasetRow, type ReproduceResult, type StrategyRow, type WalkForwardResult } from "@/services/api";
+import { CLASS_TONE } from "./Datasets";
 
 const TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"] as const;
 const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
@@ -20,7 +21,11 @@ export default function Backtest() {
   const [symbol, setSymbol] = useState("XAUUSD");
   const [tf, setTf] = useState<(typeof TFS)[number]>("H1");
   const [bars, setBars] = useState("3000");
-  const [source, setSource] = useState<"DEMO" | "CSV">("DEMO");
+  const [source, setSource] = useState<"DEMO" | "CSV" | "DATASET">("DEMO");
+  const [datasets, setDatasets] = useState<DatasetRow[]>([]);
+  const [dsId, setDsId] = useState("");
+  const [repro, setRepro] = useState<ReproduceResult | null>(null);
+  const [reproBusy, setReproBusy] = useState(false);
   const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
   const [capital, setCapital] = useState("100");
   const [lots, setLots] = useState("0.01");
@@ -54,6 +59,7 @@ export default function Backtest() {
     ];
   }, [strat]);
 
+  useEffect(() => { if (be.status === "up" && source === "DATASET") apiGet<DatasetRow[]>("/datasets").then(setDatasets).catch(() => setDatasets([])); }, [be.status, source]);
   useEffect(() => {
     if (be.status !== "up") return;
     apiGet<StrategyRow[]>("/strategies").then((s) => { setStrategies(s); setSid((x) => x || s[0]?.version_id || ""); }).catch(() => setStrategies([]));
@@ -68,12 +74,20 @@ export default function Backtest() {
     : useSaved && savedMissing.length ? L(`Saved spec for ${symbol} is incomplete (Risk Management page).`, `مشخصات ذخیره‌شده ${symbol} ناقص است (صفحه مدیریت ریسک).`)
     : !sid ? L("Choose a strategy.", "یک استراتژی انتخاب کنید.")
     : !useSaved && !(Number(contract) > 0) ? L("Enter the contract size from your broker's symbol specification.", "اندازه قرارداد را از مشخصات نماد بروکر وارد کنید.")
-    : source === "CSV" && !csv ? L("Choose a CSV file.", "فایل CSV را انتخاب کنید.") : undefined;
+    : source === "CSV" && !csv ? L("Choose a CSV file.", "فایل CSV را انتخاب کنید.")
+    : source === "DATASET" && !dsId ? L("Choose a stored dataset (Historical Data page).", "یک دیتاست ذخیره‌شده انتخاب کنید (صفحه داده‌های تاریخی).") : undefined;
+  const pickDataset = (id: string) => { setDsId(id); const d = datasets.find((x) => x.id === id); if (d) { setSymbol(d.symbol); setTf(d.timeframe as typeof tf); } };
+  const verifyRepro = async () => {
+    if (!res?.id) return;
+    setReproBusy(true);
+    try { setRepro(await apiPost<ReproduceResult>(`/backtests/${res.id}/reproduce`, {}, 120000)); }
+    catch (e) { toast({ kind: "warn", title: L("Cannot reproduce", "قابل بازتولید نیست"), body: (e as Error).message }); } finally { setReproBusy(false); }
+  };
 
   const sizingBody = sizing === "risk" ? { sizing, risk_pct: riskPct, ...(useSaved ? {} : { min_lot: minLot, lot_step: lotStep }) } : { sizing };
   const specBody = useSaved ? { use_saved_spec: true } : { contract_size: contract, spread, commission_per_lot: comm };
   const baseBody = () => ({
-    strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
+    strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined, dataset_id: source === "DATASET" ? dsId : undefined,
     initial_capital: capital, volume_lots: lots, slippage: slip, ...specBody, ...sizingBody,
   });
   const parsedGrid: Record<string, number[]> = {};
@@ -91,11 +105,11 @@ export default function Backtest() {
     setRunning(true); setErr(null);
     try {
       const r = await apiPost<BacktestResult>("/backtests", {
-        strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
+        strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined, dataset_id: source === "DATASET" ? dsId : undefined,
         initial_capital: capital, volume_lots: lots, slippage: slip, ...specBody,
         oos_fraction: Number(oos) / 100, monte_carlo_runs: 1000, ...sizingBody,
       }, 120000);
-      setRes(r); setTab("summary");
+      setRes(r); setTab("summary"); setRepro(null);
       toast({ kind: "success", title: L(`Backtest finished: ${r.metrics.total_trades} trades`, `بک‌تست انجام شد: ${r.metrics.total_trades} معامله`) });
     } catch (e) { setErr((e as Error).message); } finally { setRunning(false); }
   };
@@ -119,8 +133,12 @@ export default function Backtest() {
               {!strategies.length && <option value="">{be.status === "up" ? L("Loading…", "در حال بارگذاری…") : L("Backend offline", "Backend آفلاین")}</option>}
               {strategies.map((s) => <option key={s.id} value={s.version_id ?? ""}>{s.name} v{s.version}</option>)}
             </select>}</Field>
-            <Segmented label={L("Data source", "منبع داده")} value={source} onChange={setSource} options={[{ value: "DEMO", label: L("DEMO synthetic", "نمایشی ساختگی") }, { value: "CSV", label: L("My CSV (e.g. MT5 export)", "CSV من (مثلاً خروجی MT5)") }]} />
-            {source === "CSV" ? (
+            <Segmented label={L("Data source", "منبع داده")} value={source} onChange={setSource} options={[{ value: "DEMO", label: L("DEMO synthetic", "نمایشی ساختگی") }, { value: "DATASET", label: L("Stored dataset", "دیتاست ذخیره‌شده") }, { value: "CSV", label: L("Inline CSV", "CSV موقت") }]} />
+            {source === "DATASET" ? (
+              <Field label={L("Dataset", "دیتاست")}>{(id) => <select id={id} className={inputCls} value={dsId} onChange={(e) => pickDataset(e.target.value)}>
+                <option value="">{datasets.length ? L("Choose…", "انتخاب…") : L("No stored datasets", "دیتاستی ذخیره نشده")}</option>
+                {datasets.map((d) => <option key={d.id} value={d.id}>{`[${d.data_class}] ${d.symbol} ${d.timeframe} · ${d.bar_count} bars · ${d.first_bar.slice(0, 10)}`}</option>)}</select>}</Field>
+            ) : source === "CSV" ? (
               <Field label={L("Historical OHLC file", "فایل تاریخی OHLC")}>{(id) => <label htmlFor={id} className={`${inputCls} flex cursor-pointer items-center gap-2`}><FileUp size={15} /><span className="truncate">{csv?.name ?? L("Choose .csv…", "انتخاب ‎.csv…")}</span>
                 <input id={id} type="file" accept=".csv,.txt" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv({ name: f.name, text: await f.text() }); }} /></label>}</Field>
             ) : (
@@ -156,8 +174,18 @@ export default function Backtest() {
           </div>
         </Card>
         <div className="grid min-w-0 content-start gap-3">
-          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="teal">CSV · {csv?.name}</Badge>}{res.contract_spec && <Badge tone={res.contract_spec.verification === "VERIFIED" ? "pos" : "warn"}>{L("Contract spec", "مشخصات قرارداد")}: {res.contract_spec.verification}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
+          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone={CLASS_TONE[res.data_class ?? "UNDECLARED"]}>{res.data_class ?? "UNDECLARED"} DATA</Badge>}{res.contract_spec && <Badge tone={res.contract_spec.verification === "VERIFIED" ? "pos" : "warn"}>{L("Contract spec", "مشخصات قرارداد")}: {res.contract_spec.verification}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
           {res?.warnings.map((w) => <Notice key={w} tone="warn"><span dir="auto">{w}</span></Notice>)}
+          {res?.reproducibility && (
+            <Card title={L("Reproducibility", "تکرارپذیری")} actions={<Button size="sm" onClick={verifyRepro} disabledReason={!res.id ? L("Run was not saved.", "اجرا ذخیره نشده است.") : !res.reproducibility.reproducible_from_storage ? L("Inline CSV is not stored; import it as a dataset.", "CSV موقت ذخیره نمی‌شود؛ آن را به‌صورت دیتاست وارد کنید.") : reproBusy ? "…" : undefined}>{L("Re-run & compare", "اجرای مجدد و مقایسه")}</Button>}>
+              <div dir="ltr" className="grid gap-1 font-mono text-[11.5px] text-fg-2">
+                <div>engine {res.reproducibility.engine_version}</div><div>data   {res.reproducibility.data_sha256}</div>
+                <div>config {res.reproducibility.config_sha256}</div><div>result {res.reproducibility.result_sha256}</div>
+              </div>
+              {repro && <div className="mt-2 flex flex-wrap gap-2"><Badge tone={repro.reproducible ? "pos" : "neg"}>{repro.reproducible ? L("REPRODUCED — identical result", "بازتولید شد — نتیجه یکسان") : L("NOT REPRODUCED", "بازتولید نشد")}</Badge>
+                <Badge tone={repro.data_match ? "pos" : "neg"}>data {repro.data_match ? "=" : "≠"}</Badge><Badge tone={repro.result_match ? "pos" : "neg"}>result {repro.result_match ? "=" : "≠"}</Badge></div>}
+            </Card>
+          )}
           {!res && <Notice tone="gold">{L("Overfitting guard: results are reported with sample size, in/out-of-sample split and Monte Carlo drawdown. A high win rate alone is never treated as success.", "محافظ Overfitting: نتایج با حجم نمونه، تفکیک داخل/خارج نمونه و افت سرمایه مونت‌کارلو گزارش می‌شوند. نرخ برد بالا به‌تنهایی موفقیت نیست.")}</Notice>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
             {(tiles.length ? tiles : ["Total Trades", "Win Rate", "Loss Rate", "Net Profit", "Profit Factor", "Expectancy", "Max Drawdown", "Sharpe Ratio", "Average Win", "Average Loss", "Avg Duration", "OOS Profit Factor"].map((k) => [k, "—"])).map(([k, v]) => (
