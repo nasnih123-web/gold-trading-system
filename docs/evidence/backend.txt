@@ -1,0 +1,20 @@
+# Backend evidence 2026-12-21T15:55:57Z
+$ pytest -q
+20 passed, 1 warning in 0.24s
+$ ruff check app tests
+All checks passed!
+$ mypy app
+Success: no issues found in 51 source files
+$ alembic upgrade head (PostgreSQL 17.12, aarch64 Linux sandbox)
+ alembic_version
+ audit_logs
+ instruments
+ market_ticks
+ orders
+ risk_configurations
+ strategies
+ strategy_versions
+ trading_accounts
+ trading_signals
+ users
+
