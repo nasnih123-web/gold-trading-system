@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { Lock, ShieldCheck } from "lucide-react";
+import { useI18n } from "@/i18n";
+import { Badge, Button, Card, Field, Notice, PageHeader, Switch, inputCls } from "@/design-system/ui";
+import { toast } from "@/design-system/toast";
+
+const FIELDS = [
+  ["risk_per_trade", "Risk per trade (%)", "ریسک هر معامله (٪)"], ["daily_loss_limit", "Daily loss limit (%)", "حد زیان روزانه (٪)"],
+  ["weekly_loss_limit", "Weekly loss limit (%)", "حد زیان هفتگی (٪)"], ["monthly_loss_limit", "Monthly loss limit (%)", "حد زیان ماهانه (٪)"],
+  ["maximum_drawdown", "Maximum drawdown (%)", "حداکثر افت سرمایه (٪)"], ["maximum_positions", "Max open positions", "حداکثر موقعیت باز"],
+  ["aggregate_risk_limit", "Max aggregate risk (%)", "حداکثر ریسک تجمعی (٪)"], ["maximum_leverage", "Max leverage (1:x)", "حداکثر اهرم (۱:x)"],
+  ["consecutive_losses", "Consecutive-loss threshold", "آستانه زیان‌های متوالی"],
+] as const;
+
+export default function Risk() {
+  const { L, t } = useI18n();
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [news, setNews] = useState(true);
+  const [sessions, setSessions] = useState({ asia: false, london: true, ny: true });
+  const complete = FIELDS.every(([k]) => vals[k]?.trim());
+  return (
+    <div>
+      <PageHeader title={t("risk")} demo={false} subtitle={L("The risk engine is independent of strategies and AI. Unknown state = fail closed.", "موتور ریسک مستقل از استراتژی و AI است. وضعیت نامعلوم = قفل.")} />
+      <div className="mb-3 grid gap-3 md:grid-cols-3">
+        <div className="panel flex items-center gap-3 p-4"><Lock className="text-warn" /><div><div className="text-[13px] font-semibold">{t("tradingLocked")}</div><div className="text-[12px] text-fg-3">{L("All execution modes", "همه حالت‌های اجرا")}</div></div></div>
+        <div className="panel flex items-center gap-3 p-4"><ShieldCheck className={complete ? "text-pos" : "text-fg-3"} /><div><div className="text-[13px] font-semibold">{L("Policy status", "وضعیت سیاست")}</div><div className="text-[12px] text-fg-3">{complete ? L("Draft complete — not confirmed", "پیش‌نویس کامل — تأیید نشده") : L("Not configured", "پیکربندی نشده")}</div></div></div>
+        <div className="panel p-4 text-[12px] text-fg-3">{L("Owner capital is under $100. With micro lots (0.01) on XAUUSD a single $1 move ≈ $1 P&L — limits must be set deliberately.", "سرمایه مالک زیر ۱۰۰ دلار است. با میکرولات (۰٫۰۱) در XAUUSD هر ۱ دلار حرکت ≈ ۱ دلار سود/زیان — حدود باید آگاهانه تعیین شوند.")}</div>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-[1fr_380px]">
+        <Card title={L("Limits", "محدودیت‌ها")} subtitle={L("Empty by design. No value is pre-filled or assumed.", "عمداً خالی. هیچ مقداری از پیش پر یا فرض نشده است.")}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {FIELDS.map(([k, en, fa]) => <Field key={k} label={L(en, fa)}>{(id) => <input id={id} className={`${inputCls} num`} inputMode="decimal" placeholder={L("not set", "تعیین نشده")} value={vals[k] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [k]: e.target.value }))} />}</Field>)}
+          </div>
+        </Card>
+        <div className="grid content-start gap-3">
+          <Card title={L("Restrictions", "محدودیت‌های زمانی")}>
+            <div className="flex items-center justify-between py-1.5 text-[13px]"><span>{L("Block trading ±30 min around high-impact news", "توقف معامله ±۳۰ دقیقه حول اخبار مهم")}</span><Switch label="news" checked={news} onChange={setNews} /></div>
+            {(["asia", "london", "ny"] as const).map((s) => <div key={s} className="flex items-center justify-between py-1.5 text-[13px]"><span>{L("Allow session", "مجاز در جلسه")}: {s.toUpperCase()}</span><Switch label={s} checked={sessions[s]} onChange={(v) => setSessions((x) => ({ ...x, [s]: v }))} /></div>)}
+          </Card>
+          <Card title={L("Emergency stop policies", "سیاست‌های توقف اضطراری")}>
+            <ul className="space-y-1.5 text-[12.5px] text-fg-2">
+              <li>• {L("Daily limit hit → stop new trades until next session", "رسیدن به حد روزانه ← توقف معاملات جدید تا جلسه بعد")}</li>
+              <li>• {L("Broker disconnect / unknown order state → freeze and reconcile", "قطع بروکر / وضعیت نامعلوم سفارش ← توقف و تطبیق")}</li>
+              <li>• {L("Data feed stale → no new signals", "داده قدیمی ← بدون سیگنال جدید")}</li>
+            </ul>
+            <Badge className="mt-2">{L("enforced in Phase 1+", "اعمال از فاز یک")}</Badge>
+          </Card>
+          <Notice tone="warn">{L("Saving here never unlocks trading in Phase 0. Confirmation by the owner will be a separate, audited step.", "ذخیره در اینجا در فاز صفر هرگز معاملات را باز نمی‌کند. تأیید مالک یک مرحله جدا و ثبت‌شده خواهد بود.")}</Notice>
+          <Button variant="primary" onClick={() => toast({ kind: "info", title: L("Draft kept locally — NOT confirmed", "پیش‌نویس محلی نگه داشته شد — تأیید نشده"), body: L("Values are not stored as owner-approved. Trading remains locked.", "مقادیر به‌عنوان تأییدشده ثبت نمی‌شوند. معاملات قفل می‌ماند.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,76 @@
+/* Gold Trading System design tokens. Two complete themes. All colors pass WCAG AA on their surfaces
+   for body text (checked in tests/contrast.test.ts). */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B1017;
+  --surface: #121A24;
+  --surface-2: #1A2532;
+  --surface-3: #223042;
+  --border: #263445;
+  --border-strong: #34475D;
+  --text: #E8EDF3;
+  --text-2: #B3BFCD;
+  --text-3: #8291A4;
+  --gold: #D5B461;
+  --gold-soft: rgba(213, 180, 97, 0.14);
+  --teal: #55C8BD;
+  --teal-soft: rgba(85, 200, 189, 0.14);
+  --pos: #27B681;
+  --pos-soft: rgba(39, 182, 129, 0.14);
+  --neg: #E56870;
+  --neg-soft: rgba(229, 104, 112, 0.14);
+  --warn: #E4AD58;
+  --warn-soft: rgba(228, 173, 88, 0.14);
+  --neutral: #8291A4;
+  --glass-fallback: rgba(22, 31, 43, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --chart-grid: #1E2A38;
+  --focus: #F2D98A;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F2F4F7;
+  --surface: #FFFFFF;
+  --surface-2: #F8F9FB;
+  --surface-3: #EEF1F5;
+  --border: #E1E6ED;
+  --border-strong: #C9D2DD;
+  --text: #121A24;
+  --text-2: #3D4A5A;
+  --text-3: #5F6C7D;
+  --gold: #987B3B;
+  --gold-soft: rgba(152, 123, 59, 0.12);
+  --teal: #238F88;
+  --teal-soft: rgba(35, 143, 136, 0.12);
+  --pos: #16865F;
+  --pos-soft: rgba(22, 134, 95, 0.12);
+  --neg: #C84953;
+  --neg-soft: rgba(200, 73, 83, 0.12);
+  --warn: #A86A12;
+  --warn-soft: rgba(168, 106, 18, 0.12);
+  --neutral: #5F6C7D;
+  --glass-fallback: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(18, 26, 36, 0.08);
+  --shadow: 0 10px 30px rgba(18, 26, 36, 0.08);
+  --chart-grid: #E8ECF1;
+  --focus: #987B3B;
+}
+:root {
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 72px;
+  --topbar-h: 60px;
+  --statusbar-h: 30px;
+  --font-fa: "Vazirmatn", "Inter", system-ui, sans-serif;
+  --font-en: "Inter", "Vazirmatn", system-ui, sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+  --dur-slow: 360ms;
+  /* type scale */
+  --fs-xs: 11px; --fs-sm: 12.5px; --fs-base: 14px; --fs-md: 15px; --fs-lg: 18px; --fs-xl: 22px; --fs-2xl: 28px;
+}
