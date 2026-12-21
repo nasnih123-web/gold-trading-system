@@ -20,6 +20,7 @@ fn app_info() -> serde_json::Value {
 
 pub fn run() {
     let backend = Arc::new(Backend::new());
+    let backend_for_setup = backend.clone();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -49,7 +50,7 @@ pub fn run() {
 
             // Start & supervise the backend off the UI thread. The UI shows "Backend: down" until ready
             // (fail closed) and keeps working with DEMO data in the meantime.
-            let be = backend.clone();
+            let be = backend_for_setup.clone();
             let res = app.path().resource_dir().ok();
             std::thread::spawn(move || {
                 let mut attempts = 0u32;

@@ -1,0 +1,14 @@
+# Desktop (Rust) evidence 2026-12-21T16:36:55Z — Linux aarch64 sandbox, NOT Windows
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+$ cargo test  (tauri 2, webkit2gtk-4.1 backend on Linux)
+    Finished `test` profile [unoptimized] target(s) in 33.10s
+test backend::tests::binds_loopback_only ... ok
+test backend::tests::token_is_64_hex_and_unique ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+First compile attempt found a real bug (E0382: Arc moved into setup closure then used in app.run); fixed in src/lib.rs.
+name = "tauri"
+version = "2.13.1"

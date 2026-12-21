@@ -1,0 +1,7 @@
+# PowerShell parse check (pwsh 7.4.6)
+_common.ps1: parse OK
+build.ps1: parse OK
+dev.ps1: parse OK
+doctor.ps1: parse OK
+setup.ps1: parse OK
+test.ps1: parse OK
