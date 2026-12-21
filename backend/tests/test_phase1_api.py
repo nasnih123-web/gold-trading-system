@@ -61,7 +61,7 @@ def test_backtest_demo_is_labelled_and_saved(db_client) -> None:  # type: ignore
     assert len(j["equity_curve"]) == 1500
     hist = db_client.get("/api/v1/backtests", headers=H).json()
     assert hist[0]["id"] == j["id"]
-    assert db_client.get("/api/v1/strategies", headers=H).json()[0]["backtest_runs"] == 1
+    assert next(s for s in db_client.get("/api/v1/strategies", headers=H).json() if s["version_id"] == vid)["backtest_runs"] == 1
 
 
 def test_backtest_requires_contract_size_and_valid_csv(db_client) -> None:  # type: ignore[no-untyped-def]
@@ -86,3 +86,23 @@ def test_risk_draft_never_enables_trading(db_client) -> None:  # type: ignore[no
 def test_new_routes_require_token(db_client) -> None:  # type: ignore[no-untyped-def]
     for path in ("/api/v1/strategies", "/api/v1/backtests"):
         assert db_client.get(path).status_code == 401
+
+
+def test_walk_forward_endpoint(db_client) -> None:  # type: ignore[no-untyped-def]
+    c, h = db_client, H
+    sv = next(r["version_id"] for r in c.get("/api/v1/strategies", headers=h).json() if r["name"] == "EMA Trend Cross")
+    body = {
+        "strategy_version_id": sv,
+        "data_source": "DEMO",
+        "bars": 2000,
+        "contract_size": "100",
+        "initial_capital": "5000",
+        "grid": {"indicators.fast.period": [10, 20]},
+        "folds": 3,
+        "min_trades": 3,
+    }
+    r = c.post("/api/v1/backtests/walk-forward", json=body, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["is_demo"] is True and len(r.json()["folds"]) == 3
+    bad = c.post("/api/v1/backtests/walk-forward", json=body | {"grid": {"x.y": [1]}}, headers=h)
+    assert bad.status_code == 422

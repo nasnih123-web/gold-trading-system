@@ -171,3 +171,46 @@ def test_drawdowns_are_capped_at_100_percent() -> None:
     assert all(p["drawdown_pct"] <= 100 for p in s["drawdown_curve"])
     if s["monte_carlo"]:
         assert s["monte_carlo"]["max_drawdown_p95"] <= 1 and 0 <= s["monte_carlo"]["probability_of_ruin"] <= 1
+
+
+def test_risk_sizing_rounds_down_and_skips_below_min_lot() -> None:
+    # stop distance 3 points, contract 1, risk 10% of 100 = 10 -> raw 3.33 lots -> 3.3 with step 0.1
+    data = bars([FLAT, FLAT, (100, 101, 100, 101), (101, 101.2, 97.5, 98)])
+    defn = StrategyDefinition.model_validate(
+        {"entry_long": {"all": [{"op": "gt", "left": "close", "right": 100.5}]}, "stop_loss": {"type": "points", "value": 3}}
+    )
+    c = cfg(initial_capital=D("100"), sizing="risk", risk_pct=D("10"), min_lot=D("0.1"), lot_step=D("0.1"))
+    r = run_backtest(defn, data, c)
+    assert r.trades[0].volume == D("3.3")
+    # 1% of 100 = 1 -> 0.33 lots < min_lot 1 -> skipped, never upsized
+    c2 = cfg(initial_capital=D("100"), sizing="risk", risk_pct=D("1"), min_lot=D("1"), lot_step=D("0.1"))
+    r2 = run_backtest(defn, data, c2)
+    assert r2.trades == [] and r2.skipped_too_small == 1
+
+
+def test_warmup_bars_take_no_entries() -> None:
+    data = bars([FLAT, FLAT, (100, 101, 100, 101), (101, 101.2, 97.5, 98)])
+    defn = StrategyDefinition.model_validate(
+        {"entry_long": {"all": [{"op": "gt", "left": "close", "right": 100.5}]}, "stop_loss": {"type": "points", "value": 3}}
+    )
+    assert run_backtest(defn, data, cfg(), trade_from=len(data)).trades == []
+
+
+def test_walk_forward_uses_unseen_windows_and_validates_grid() -> None:
+    import pytest
+
+    from app.modules.optimization.walkforward import OptimizationError, expand, walk_forward
+    from app.modules.strategies.rules import TEMPLATES
+    from app.services.demo_data import candles
+
+    data = [Candle(datetime.fromisoformat(k["t"]), k["o"], k["h"], k["l"], k["c"]) for k in candles("XAUUSD", "H1", 3000)]
+    base = TEMPLATES["EMA Trend Cross"]
+    c = cfg(initial_capital=D("5000"), volume_lots=D("0.01"), contract_size=D("100"))
+    w = walk_forward(base, data, c, {"indicators.fast.period": [10, 20]}, "profit_factor", 3, folds=3)
+    assert len(w["folds"]) == 3
+    for f in w["folds"]:
+        assert f["train_window"][1] < f["test_window"][0]  # test strictly after train
+    with pytest.raises(OptimizationError):
+        expand(base, {"indicators.nope.period": [1]})
+    with pytest.raises(OptimizationError):
+        expand(base, {"indicators.fast.period": list(range(2, 300))})

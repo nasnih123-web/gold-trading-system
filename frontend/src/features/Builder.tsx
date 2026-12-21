@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import RulesForm from "./RulesForm";
 import { CheckCircle2, Plus, ShieldAlert, Sparkles, Trash2, XCircle } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Badge, Button, Card, FutureButton, Notice, PageHeader, Segmented, Tabs, inputCls } from "@/design-system/ui";
@@ -69,7 +70,7 @@ function Visual() {
           : <div className="flex items-center gap-2 text-[13px] text-pos"><CheckCircle2 size={16} />{L("Structure is valid", "ساختار معتبر است")}</div>}
         <div className="mt-4 grid gap-2">
           <Button icon={<Trash2 size={14} />} disabled={!selected} onClick={() => { setNodes((ns) => ns.filter((x) => x.id !== selected)); setEdges((es) => es.filter((x) => x.from !== selected && x.to !== selected)); setSelected(null); }}>{L("Delete selected", "حذف انتخاب‌شده")}</Button>
-          <Button variant="primary" onClick={() => toast({ kind: "success", title: L("Draft saved locally (demo)", "پیش‌نویس به‌صورت محلی ذخیره شد (نمایشی)"), body: L("Persistence to the backend arrives in Phase 1.", "ذخیره در Backend در فاز یک.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
+          <Button variant="primary" onClick={() => toast({ kind: "info", title: L("The flow canvas is a preview", "بوم جریان فقط پیش‌نمایش است"), body: L("Use the Rule Builder tab to save a real, backtestable strategy.", "برای ذخیره استراتژی واقعی و قابل بک‌تست از تب «سازنده قوانین» استفاده کنید.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
           <FutureButton>{L("Send to Backtest", "ارسال به بک‌تست")}</FutureButton>
         </div>
       </Card>
@@ -153,12 +154,12 @@ function Natural() {
 
 export default function Builder() {
   const { L, t } = useI18n();
-  const [tab, setTab] = useState("visual");
+  const [tab, setTab] = useState("rules");
   return (
     <div>
-      <PageHeader title={t("builder")} demo={false} subtitle={L("Three ways to define the same strategy schema.", "سه روش برای تعریف یک قالب استراتژی واحد.")} />
-      <div className="mb-3"><Tabs label="Builder mode" value={tab} onChange={setTab} tabs={[{ value: "visual", label: L("Visual Builder", "سازنده گرافیکی") }, { value: "code", label: L("Code Editor", "ویرایشگر کد") }, { value: "nl", label: L("Natural Language", "زبان طبیعی") }]} /></div>
-      {tab === "visual" ? <Visual /> : tab === "code" ? <CodeEditor /> : <Natural />}
+      <PageHeader title={t("builder")} demo={false} subtitle={L("Rule Builder saves real, backtestable strategies. The other tabs are previews.", "سازنده قوانین استراتژی واقعی و قابل بک‌تست ذخیره می‌کند. تب‌های دیگر پیش‌نمایش‌اند.")} />
+      <div className="mb-3"><Tabs label="Builder mode" value={tab} onChange={setTab} tabs={[{ value: "rules", label: L("Rule Builder", "سازنده قوانین") }, { value: "visual", label: L("Flow canvas (preview)", "بوم جریان (پیش‌نمایش)") }, { value: "code", label: L("Code Editor", "ویرایشگر کد") }, { value: "nl", label: L("Natural Language", "زبان طبیعی") }]} /></div>
+      {tab === "rules" ? <RulesForm /> : tab === "visual" ? <Visual /> : tab === "code" ? <CodeEditor /> : <Natural />}
     </div>
   );
 }

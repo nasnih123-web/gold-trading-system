@@ -1,0 +1,15 @@
+# Phase 1 increment 2 evidence 2026-12-21T19:00:10Z
+$ pytest -q
+42 passed, 1 warning in 0.80s
+$ ruff check app tests
+All checks passed!
+$ mypy app
+Success: no issues found in 58 source files
+$ tsc / eslint
+clean
+$ vitest
+ Test Files  4 passed (4)
+      Tests  48 passed (48)
+$ E2E scripts/e2e-phase1b.mjs (live backend + PostgreSQL 17)
+en: {"validated":1,"skippedWarning":1,"wf_ms":329,"wfOverflow":0,"savedListed":1,"overflowX":0,"errors":[]}
+fa: {"validated":1,"skippedWarning":1,"wf_ms":346,"wfOverflow":0,"savedListed":1,"overflowX":0,"errors":[]}

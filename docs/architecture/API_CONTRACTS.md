@@ -29,3 +29,9 @@ Contracts (Pydantic, `app/schemas/contracts.py`): MarketData, Instrument, Strate
 | POST | /backtests | `{strategy_version_id | definition, data_source DEMO|CSV, csv?, symbol, timeframe, bars, initial_capital, volume_lots, contract_size (required), spread, slippage, commission_per_lot, oos_fraction, monte_carlo_runs}` |
 | GET | /backtests | last runs with metrics |
 | PUT | /trading/risk/draft | saves draft; `enabled` stays false |
+
+## Phase 1 increment 2 additions
+| Method | Path | Notes |
+|---|---|---|
+| POST | /backtests | new optional fields: `sizing fixed|risk`, `risk_pct`, `min_lot`, `lot_step`, `max_lot`; response adds `skipped_signals`, `sizing` |
+| POST | /backtests/walk-forward | backtest body + `grid {path: [values]}`, `objective profit_factor|expectancy|net_profit`, `min_trades`, `folds 2–10`, `train_ratio 1–6`. 422 on unknown path or > 200 combinations |

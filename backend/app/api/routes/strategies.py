@@ -84,7 +84,7 @@ def list_strategies(include_archived: bool = False, db: Session = Depends(get_se
     if not include_archived:
         q = q.where(Strategy.archived.is_(False))
     out = []
-    for s in db.scalars(q.order_by(Strategy.created_at)):
+    for s in db.scalars(q.order_by(Strategy.updated_at.desc(), Strategy.created_at.desc())):
         v = _latest(db, s.id)
         runs = (
             db.scalar(

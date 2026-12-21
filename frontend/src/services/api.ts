@@ -87,3 +87,11 @@ export interface RiskState {
   maximum_drawdown: string | null; aggregate_risk_limit: string | null; maximum_positions: number | null; maximum_leverage: string | null;
   enabled: false; confirmed_by_owner_at: null; status: "NOT_CONFIGURED" | "DRAFT" | "UNAVAILABLE";
 }
+export interface WalkForwardFold {
+  fold: number; train_window: [string, string]; test_window: [string, string]; best_params: Record<string, number> | null; train_score: number | null;
+  result: { trades: number; profit_factor: number | null; net_profit: string; win_rate: number | null; max_drawdown: number | null; score: number | null } | null; note?: string;
+}
+export interface WalkForwardResult {
+  is_demo: boolean; bar_count: number; objective: string; combinations: number; folds: WalkForwardFold[]; oos_combined: Stats;
+  efficiency: number | null; params_stable_across_folds: boolean; warnings: string[];
+}

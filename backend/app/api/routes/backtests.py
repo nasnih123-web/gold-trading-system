@@ -13,6 +13,7 @@ from app.database.session import get_session
 from app.models import BacktestRun, StrategyVersion
 from app.modules.backtesting.csv_import import CsvError, parse_csv
 from app.modules.backtesting.engine import BacktestConfig, Candle, run_backtest, summarize
+from app.modules.optimization.walkforward import OptimizationError, walk_forward
 from app.modules.strategies.rules import StrategyDefinition
 from app.services import demo_data
 from app.services.owner import get_or_create_owner
@@ -38,6 +39,11 @@ class BacktestIn(BaseModel):
     commission_per_lot: Pos = Decimal("0")
     oos_fraction: Annotated[float, Field(ge=0, lt=0.9)] = 0.3
     monte_carlo_runs: Annotated[int, Field(ge=0, le=5000)] = 1000
+    sizing: Literal["fixed", "risk"] = "fixed"
+    risk_pct: Annotated[Decimal, Field(gt=0, le=100)] = Decimal("1")
+    min_lot: Annotated[Decimal, Field(gt=0)] = Decimal("0.01")
+    lot_step: Annotated[Decimal, Field(gt=0)] = Decimal("0.01")
+    max_lot: Annotated[Decimal, Field(gt=0)] = Decimal("100")
     save: bool = True
 
     @model_validator(mode="after")
@@ -55,9 +61,7 @@ def _demo_candles(symbol: str, tf: str, bars: int) -> list[Candle]:
     return [Candle(datetime.fromisoformat(k["t"]), k["o"], k["h"], k["l"], k["c"]) for k in demo_data.candles(symbol, tf, bars)]
 
 
-@router.post("")
-def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
-    owner = get_or_create_owner(db)
+def _definition(body: BacktestIn, db: Session) -> StrategyDefinition:
     if body.strategy_version_id:
         v = db.get(StrategyVersion, body.strategy_version_id)
         if v is None:
@@ -66,6 +70,10 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
     else:
         assert body.definition is not None
         defn = body.definition
+    return defn
+
+
+def _candles(body: BacktestIn) -> list[Candle]:
     if body.data_source == "CSV":
         try:
             candles = parse_csv(body.csv or "")
@@ -77,7 +85,11 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
         if body.symbol not in {i[0] for i in demo_data.INSTRUMENTS}:
             raise HTTPException(404, "unknown symbol")
         candles = _demo_candles(body.symbol, body.timeframe, body.bars)
-    cfg = BacktestConfig(
+    return candles
+
+
+def _config(body: BacktestIn) -> BacktestConfig:
+    return BacktestConfig(
         body.initial_capital,
         body.volume_lots,
         body.contract_size,
@@ -86,8 +98,23 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
         body.commission_per_lot,
         body.oos_fraction,
         body.monte_carlo_runs,
+        sizing=body.sizing,
+        risk_pct=body.risk_pct,
+        min_lot=body.min_lot,
+        lot_step=body.lot_step,
+        max_lot=body.max_lot,
     )
-    summary = summarize(run_backtest(defn, candles, cfg), cfg, body.timeframe)
+
+
+@router.post("")
+def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
+    owner = get_or_create_owner(db)
+    defn = _definition(body, db)
+    candles = _candles(body)
+    cfg = _config(body)
+    result = run_backtest(defn, candles, cfg)
+    summary = summarize(result, cfg, body.timeframe)
+    summary["skipped_signals"] = result.skipped_too_small
     meta = {
         "data_source": body.data_source,
         "is_demo": body.data_source == "DEMO",
@@ -95,6 +122,11 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
         "first_bar": candles[0].t.isoformat(),
         "last_bar": candles[-1].t.isoformat(),
         "execution_model": "next_bar_open; stop-before-target when both touched in one bar",
+        "sizing": {
+            "mode": body.sizing,
+            "risk_pct": str(body.risk_pct) if body.sizing == "risk" else None,
+            "min_lot": str(body.min_lot),
+        },
     }
     if body.data_source == "DEMO":
         summary["warnings"].insert(0, "Ran on synthetic DEMO candles - results say nothing about real market performance.")
@@ -115,6 +147,47 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
         db.commit()
         run_id = str(r.id)
     return {"id": run_id, **meta, **summary}
+
+
+class WalkForwardIn(BacktestIn):
+    grid: dict[str, list[float | int]] = Field(min_length=1)
+    objective: Literal["profit_factor", "expectancy", "net_profit"] = "profit_factor"
+    min_trades: Annotated[int, Field(ge=1, le=1000)] = 10
+    folds: Annotated[int, Field(ge=2, le=10)] = 4
+    train_ratio: Annotated[int, Field(ge=1, le=6)] = 3
+
+
+@router.post("/walk-forward")
+def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) -> dict:
+    defn = _definition(body, db)
+    candles = _candles(body)
+    try:
+        out = walk_forward(
+            defn.model_dump(mode="json"),
+            candles,
+            _config(body),
+            {k: list(v) for k, v in body.grid.items()},
+            body.objective,
+            body.min_trades,
+            folds=body.folds,
+            train_ratio=body.train_ratio,
+        )
+    except OptimizationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    warnings = []
+    if body.data_source == "DEMO":
+        warnings.append("Ran on synthetic DEMO candles - results say nothing about real market performance.")
+    if out["efficiency"] is not None and out["efficiency"] < 0.5:
+        warnings.append("Walk-forward efficiency below 0.5: optimised parameters do not hold up on unseen data.")
+    if not out["params_stable_across_folds"]:
+        warnings.append("Best parameters change from fold to fold: the edge is not stable.")
+    return {
+        "data_source": body.data_source,
+        "is_demo": body.data_source == "DEMO",
+        "bar_count": len(candles),
+        **out,
+        "warnings": warnings,
+    }
 
 
 @router.get("")

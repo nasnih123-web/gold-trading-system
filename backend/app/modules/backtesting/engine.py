@@ -47,6 +47,13 @@ class BacktestConfig:
     oos_fraction: float = 0.3  # last 30% of bars = out-of-sample
     monte_carlo_runs: int = 1000
     seed: int = 7
+    # Position sizing. "fixed": always volume_lots. "risk": lots so that the stop distance risks risk_pct of
+    # current equity, rounded DOWN to lot_step; the trade is SKIPPED (never upsized) when below min_lot.
+    sizing: str = "fixed"
+    risk_pct: Decimal = Decimal("1")
+    min_lot: Decimal = Decimal("0.01")
+    lot_step: Decimal = Decimal("0.01")
+    max_lot: Decimal = Decimal("100")
 
 
 @dataclass
@@ -72,13 +79,15 @@ class BacktestResult:
     trades: list[Trade] = field(default_factory=list)
     equity: list[tuple[datetime, Decimal]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    skipped_too_small: int = 0
 
 
 def _q(x: float | Decimal) -> Decimal:
     return D(str(x)).quantize(D("0.00001"), rounding=ROUND_HALF_EVEN)
 
 
-def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestConfig) -> BacktestResult:
+def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestConfig, trade_from: int = 0) -> BacktestResult:
+    """Bars before `trade_from` only warm up indicators: no entry fills before that index."""
     res = BacktestResult()
     n = len(candles)
     if n < 50:
@@ -92,7 +101,6 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         atr_s = _atr(h, lo, c, defn.stop_loss.period)
     oos_start = int(n * (1 - cfg.oos_fraction)) if 0 < cfg.oos_fraction < 1 else n
     half_spread = cfg.spread / 2
-    units = cfg.volume_lots * cfg.contract_size
     cash = cfg.initial_capital
     pos: dict | None = None
     pending: str | None = None  # direction to open at next bar's open
@@ -103,8 +111,9 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         nonlocal cash, pos
         assert pos is not None
         sign = 1 if pos["dir"] == "BUY" else -1
-        comm = cfg.commission_per_lot * cfg.volume_lots * 2
-        pnl = (price - pos["entry"]) * sign * units - comm
+        lots = pos["lots"]
+        comm = cfg.commission_per_lot * lots * 2
+        pnl = (price - pos["entry"]) * sign * lots * cfg.contract_size - comm
         cash += pnl
         res.trades.append(
             Trade(
@@ -117,7 +126,7 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                 price,
                 pos["sl"],
                 pos["tp"],
-                cfg.volume_lots,
+                lots,
                 pnl.quantize(CENT),
                 comm.quantize(CENT),
                 reason,
@@ -156,7 +165,16 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                         else (entry * _q(tv.value) / 100 if tv.type == "percent" else _q(tv.value))
                     )
                     tp = entry + tdist if buy else entry - tdist
-                pos = {"dir": pending, "i": i, "entry": entry, "sl": sl, "tp": tp}
+                if cfg.sizing == "risk":
+                    budget = max(cash, D(0)) * cfg.risk_pct / 100
+                    raw = budget / (dist * cfg.contract_size) if dist > 0 else D(0)
+                    lots = min((raw / cfg.lot_step).to_integral_value(rounding="ROUND_FLOOR") * cfg.lot_step, cfg.max_lot)
+                else:
+                    lots = cfg.volume_lots
+                if lots < cfg.min_lot or lots <= 0:
+                    res.skipped_too_small += 1
+                else:
+                    pos = {"dir": pending, "i": i, "entry": entry, "sl": sl, "tp": tp, "lots": lots}
                 pending = None
         # 2) intrabar stop / target
         if pos is not None:
@@ -179,7 +197,9 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         # 3) evaluate signals on this close for the next bar
         if i < n - 1 and blown_at is None:
             if pos is None:
-                if eval_group(s, defn.entry_long, i):
+                if i + 1 < trade_from:
+                    pass  # warm-up bars: no entries
+                elif eval_group(s, defn.entry_long, i):
                     pending = "BUY"
                 elif eval_group(s, defn.entry_short, i):
                     pending = "SELL"
@@ -192,13 +212,18 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         mtm = cash
         if pos is not None:
             sign = 1 if pos["dir"] == "BUY" else -1
-            mtm += (_q(bar.c) - pos["entry"]) * sign * units
+            mtm += (_q(bar.c) - pos["entry"]) * sign * pos["lots"] * cfg.contract_size
         res.equity.append((bar.t, mtm.quantize(CENT)))
     if pos is not None:
         last = candles[-1]
         px = _q(last.c) - half_spread if pos["dir"] == "BUY" else _q(last.c) + half_spread
         close(n - 1, px, "END_OF_DATA")
         res.equity[-1] = (last.t, cash.quantize(CENT))
+    if res.skipped_too_small:
+        res.warnings.append(
+            f"{res.skipped_too_small} signals skipped: the risk-based size was below the minimum lot "
+            f"({cfg.min_lot}). Capital is too small for this stop distance at {cfg.risk_pct}% risk."
+        )
     if blown_at is not None:
         res.warnings.append(
             f"Account equity reached zero on {blown_at.isoformat()}: trading stopped. "
@@ -219,7 +244,7 @@ PERIODS_PER_YEAR = {
 }
 
 
-def _stats(trades: list[Trade]) -> dict:
+def stats(trades: list[Trade]) -> dict:
     pnls = [t.pnl for t in trades]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
@@ -245,7 +270,7 @@ def summarize(res: BacktestResult, cfg: BacktestConfig, timeframe: str) -> dict:
     # An account cannot lose more than it holds once the broker stops it out: floor equity at 0 for drawdown.
     mdd = M.max_drawdown([max(v, D(0)) for v in eq])
     sharpe = M.sharpe_ratio(rets, PERIODS_PER_YEAR.get(timeframe, 252))
-    overall = _stats(res.trades) | {
+    overall = stats(res.trades) | {
         "max_drawdown": float(mdd) if mdd is not None else None,
         "sharpe_ratio": round(sharpe, 3) if sharpe is not None else None,
         "final_equity": str(eq[-1]) if eq else str(cfg.initial_capital),
@@ -306,13 +331,13 @@ def summarize(res: BacktestResult, cfg: BacktestConfig, timeframe: str) -> dict:
     if len(res.trades) < M.MIN_TRADES_FOR_SIGNIFICANCE:
         warnings.append(f"Only {len(res.trades)} trades (< {M.MIN_TRADES_FOR_SIGNIFICANCE}): not statistically significant.")
     if oos_tr and is_tr:
-        a, b = _stats(is_tr), _stats(oos_tr)
+        a, b = stats(is_tr), stats(oos_tr)
         if a["profit_factor"] and b["profit_factor"] is not None and b["profit_factor"] < 0.7 * a["profit_factor"]:
             warnings.append("Out-of-sample profit factor is far below in-sample: possible overfitting.")
     return {
         "metrics": overall,
-        "in_sample": _stats(is_tr),
-        "out_of_sample": _stats(oos_tr),
+        "in_sample": stats(is_tr),
+        "out_of_sample": stats(oos_tr),
         "monthly_returns": month_rows,
         "equity_curve": [{"t": t.isoformat(), "equity": str(v)} for t, v in res.equity],
         "drawdown_curve": dd_curve,

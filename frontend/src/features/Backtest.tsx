@@ -5,7 +5,7 @@ import { Badge, Button, Card, DataTable, Field, Notice, PageHeader, Segmented, S
 import { EChart, baseAxis } from "@/design-system/chart";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
-import { apiGet, apiPost, type BacktestResult, type Stats, type StrategyRow } from "@/services/api";
+import { apiGet, apiPost, type BacktestResult, type Stats, type StrategyRow, type WalkForwardResult } from "@/services/api";
 
 const TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"] as const;
 const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
@@ -33,6 +33,24 @@ export default function Backtest() {
   const [res, setRes] = useState<BacktestResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState("summary");
+  const [sizing, setSizing] = useState<"fixed" | "risk">("fixed");
+  const [riskPct, setRiskPct] = useState("1");
+  const [minLot, setMinLot] = useState("0.01");
+  const [lotStep, setLotStep] = useState("0.01");
+  const [grid, setGrid] = useState<Record<string, string>>({});
+  const [wf, setWf] = useState<WalkForwardResult | null>(null);
+  const [wfBusy, setWfBusy] = useState(false);
+  const [wfErr, setWfErr] = useState<string | null>(null);
+  const strat = strategies.find((x) => x.version_id === sid);
+  const paramPaths = useMemo(() => {
+    const d = strat?.definition as { indicators?: Record<string, { period: number }>; stop_loss?: { value: number }; take_profit?: { value: number } } | undefined;
+    if (!d) return [] as { path: string; now: number }[];
+    return [
+      ...Object.entries(d.indicators ?? {}).map(([k, v]) => ({ path: `indicators.${k}.period`, now: v.period })),
+      ...(d.stop_loss ? [{ path: "stop_loss.value", now: d.stop_loss.value }] : []),
+      ...(d.take_profit ? [{ path: "take_profit.value", now: d.take_profit.value }] : []),
+    ];
+  }, [strat]);
 
   useEffect(() => {
     if (be.status !== "up") return;
@@ -44,13 +62,29 @@ export default function Backtest() {
     : !(Number(contract) > 0) ? L("Enter the contract size from your broker's symbol specification.", "اندازه قرارداد را از مشخصات نماد بروکر وارد کنید.")
     : source === "CSV" && !csv ? L("Choose a CSV file.", "فایل CSV را انتخاب کنید.") : undefined;
 
+  const sizingBody = sizing === "risk" ? { sizing, risk_pct: riskPct, min_lot: minLot, lot_step: lotStep } : { sizing };
+  const baseBody = () => ({
+    strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
+    initial_capital: capital, volume_lots: lots, contract_size: contract, spread, slippage: slip, commission_per_lot: comm, ...sizingBody,
+  });
+  const parsedGrid: Record<string, number[]> = {};
+  for (const [k, v] of Object.entries(grid)) {
+    const vals = v.split(/[,،\s]+/).filter(Boolean).map(Number);
+    if (vals.length && vals.every((x) => Number.isFinite(x))) parsedGrid[k] = vals;
+  }
+  const combos = Object.values(parsedGrid).reduce((a, v) => a * v.length, 1);
+  const runWf = async () => {
+    setWfBusy(true); setWfErr(null);
+    try { setWf(await apiPost<WalkForwardResult>("/backtests/walk-forward", { ...baseBody(), save: false, grid: parsedGrid, folds: 4, min_trades: 10 }, 180000)); }
+    catch (e) { setWfErr((e as Error).message); } finally { setWfBusy(false); }
+  };
   const run = async () => {
     setRunning(true); setErr(null);
     try {
       const r = await apiPost<BacktestResult>("/backtests", {
         strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
         initial_capital: capital, volume_lots: lots, contract_size: contract, spread, slippage: slip, commission_per_lot: comm,
-        oos_fraction: Number(oos) / 100, monte_carlo_runs: 1000,
+        oos_fraction: Number(oos) / 100, monte_carlo_runs: 1000, ...sizingBody,
       }, 120000);
       setRes(r); setTab("summary");
       toast({ kind: "success", title: L(`Backtest finished: ${r.metrics.total_trades} trades`, `بک‌تست انجام شد: ${r.metrics.total_trades} معامله`) });
@@ -96,6 +130,14 @@ export default function Backtest() {
               <Field label={L("Slippage (price)", "لغزش (قیمت)")}>{(id) => <input id={id} className={`${inputCls} num`} value={slip} onChange={(e) => setSlip(e.target.value)} />}</Field>
               <Field label={L("Commission / lot / side", "کمیسیون هر لات هر طرف")}>{(id) => <input id={id} className={`${inputCls} num`} value={comm} onChange={(e) => setComm(e.target.value)} />}</Field>
             </div>
+            <Segmented label={L("Position sizing", "تعیین حجم")} value={sizing} onChange={setSizing} options={[{ value: "fixed", label: L("Fixed lots", "لات ثابت") }, { value: "risk", label: L("% risk per trade", "٪ ریسک هر معامله") }]} />
+            {sizing === "risk" && (
+              <div className="grid grid-cols-3 gap-3">
+                <Field label={L("Risk %", "٪ ریسک")}>{(id) => <input id={id} className={`${inputCls} num`} value={riskPct} onChange={(e) => setRiskPct(e.target.value)} />}</Field>
+                <Field label={L("Min lot", "حداقل لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={minLot} onChange={(e) => setMinLot(e.target.value)} />}</Field>
+                <Field label={L("Lot step", "گام لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={lotStep} onChange={(e) => setLotStep(e.target.value)} />}</Field>
+              </div>
+            )}
             <p className="text-[11.5px] text-fg-3">{L("Contract size is never assumed. In MT5: Market Watch → right-click symbol → Specification.", "اندازه قرارداد هرگز فرض نمی‌شود. در MT5: Market Watch ← راست‌کلیک روی نماد ← Specification.")}</p>
             <Button variant="primary" size="lg" icon={<Play size={16} />} disabledReason={running ? L("Running…", "در حال اجرا…") : blocker} onClick={run}>{running ? L("Running…", "در حال اجرا…") : L("Run backtest", "اجرای بک‌تست")}</Button>
             {err && <Notice tone="neg">{err}</Notice>}
@@ -103,7 +145,7 @@ export default function Backtest() {
         </Card>
         <div className="grid min-w-0 content-start gap-3">
           {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="teal">CSV · {csv?.name}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
-          {res?.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
+          {res?.warnings.map((w) => <Notice key={w} tone="warn"><span dir="auto">{w}</span></Notice>)}
           {!res && <Notice tone="gold">{L("Overfitting guard: results are reported with sample size, in/out-of-sample split and Monte Carlo drawdown. A high win rate alone is never treated as success.", "محافظ Overfitting: نتایج با حجم نمونه، تفکیک داخل/خارج نمونه و افت سرمایه مونت‌کارلو گزارش می‌شوند. نرخ برد بالا به‌تنهایی موفقیت نیست.")}</Notice>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
             {(tiles.length ? tiles : ["Total Trades", "Win Rate", "Loss Rate", "Net Profit", "Profit Factor", "Expectancy", "Max Drawdown", "Sharpe Ratio", "Average Win", "Average Loss", "Avg Duration", "OOS Profit Factor"].map((k) => [k, "—"])).map(([k, v]) => (
@@ -111,25 +153,25 @@ export default function Backtest() {
           </div>
           <Card bodyClass="p-0">
             <div className="px-4 pt-1"><Tabs label="Results" value={tab} onChange={setTab} tabs={["summary", "equity", "drawdown", "monthly", "trades", "walkforward", "montecarlo"].map((v) => ({ value: v, label: { summary: L("IS vs OOS", "داخل/خارج نمونه"), equity: L("Equity curve", "منحنی سرمایه"), drawdown: "Drawdown", monthly: L("Monthly returns", "بازده ماهانه"), trades: L("Trade history", "تاریخچه معاملات"), walkforward: "Walk Forward", montecarlo: "Monte Carlo" }[v]! }))} /></div>
-            {!res ? <StateView kind="empty" title={L("No backtest has been run", "هنوز بک‌تستی اجرا نشده است")} body={L("Results appear here after a real run. Nothing is simulated or pre-filled.", "نتایج پس از اجرای واقعی اینجا نمایش داده می‌شوند. هیچ عددی از پیش پر نشده است.")} action={<FlaskConical size={18} className="text-fg-3" />} />
-            : tab === "summary" ? (
+            {!res && tab !== "walkforward" ? <StateView kind="empty" title={L("No backtest has been run", "هنوز بک‌تستی اجرا نشده است")} body={L("Results appear here after a real run. Nothing is simulated or pre-filled.", "نتایج پس از اجرای واقعی اینجا نمایش داده می‌شوند. هیچ عددی از پیش پر نشده است.")} action={<FlaskConical size={18} className="text-fg-3" />} />
+            : res && tab === "summary" ? (
               <DataTable caption="IS vs OOS" rowKey={(r) => r.label} rows={compare} columns={[
                 { key: "l", header: "", render: (r) => <b>{r.label}</b> }, { key: "n", header: "Trades", num: true, render: (r) => r.total_trades },
                 { key: "w", header: "Win rate", num: true, render: (r) => pct(r.win_rate) }, { key: "pf", header: "PF", num: true, render: (r) => num(r.profit_factor) },
                 { key: "e", header: "Expectancy", num: true, render: (r) => num(r.expectancy) }, { key: "np", header: "Net", num: true, render: (r) => <span className={Number(r.net_profit) >= 0 ? "pos" : "neg"}>{num(r.net_profit)}</span> }]} />
-            ) : tab === "equity" ? (
+            ) : res && tab === "equity" ? (
               <div className="p-3"><EChart ariaLabel="Equity curve" height={300} option={(c) => ({ grid: { left: 50, right: 12, top: 12, bottom: 28 }, tooltip: { trigger: "axis" },
                 xAxis: { type: "category", data: res.equity_curve.map((p) => p.t.slice(0, 10)), ...baseAxis(c) }, yAxis: { scale: true, ...baseAxis(c) },
                 series: [{ type: "line", showSymbol: false, data: res.equity_curve.map((p) => Number(p.equity)), lineStyle: { color: c.gold, width: 1.6 }, areaStyle: { color: c.gold + "22" } }] })} /></div>
-            ) : tab === "drawdown" ? (
+            ) : res && tab === "drawdown" ? (
               <div className="p-3"><EChart ariaLabel="Drawdown" height={260} option={(c) => ({ grid: { left: 44, right: 12, top: 12, bottom: 28 }, tooltip: { trigger: "axis" },
                 xAxis: { type: "category", data: res.drawdown_curve.map((p) => p.t.slice(0, 10)), ...baseAxis(c) }, yAxis: { inverse: true, ...baseAxis(c), axisLabel: { color: c.text, formatter: "{value}%" } },
                 series: [{ type: "line", showSymbol: false, data: res.drawdown_curve.map((p) => +p.drawdown_pct.toFixed(2)), lineStyle: { color: c.neg, width: 1.2 }, areaStyle: { color: c.neg + "22" } }] })} /></div>
-            ) : tab === "monthly" ? (
+            ) : res && tab === "monthly" ? (
               <div className="p-3"><EChart ariaLabel="Monthly returns" height={260} option={(c) => ({ grid: { left: 40, right: 12, top: 12, bottom: 28 }, tooltip: { trigger: "axis" },
                 xAxis: { type: "category", data: res.monthly_returns.map((r) => r.month), ...baseAxis(c) }, yAxis: { ...baseAxis(c), axisLabel: { color: c.text, formatter: "{value}%" } },
                 series: [{ type: "bar", data: res.monthly_returns.map((r) => ({ value: +(r.return_pct ?? 0).toFixed(2), itemStyle: { color: (r.return_pct ?? 0) >= 0 ? c.pos : c.neg, borderRadius: 3 } })) }] })} /></div>
-            ) : tab === "trades" ? (
+            ) : res && tab === "trades" ? (
               <DataTable caption="Backtest trades" pageSize={10} rowKey={(r) => r.entry_time + r.direction} rows={res.trades} columns={[
                 { key: "et", header: L("Entry", "ورود"), sort: (r) => r.entry_time, render: (r) => <span className="num">{r.entry_time.slice(0, 16).replace("T", " ")}</span> },
                 { key: "d", header: L("Side", "جهت"), render: (r) => <Badge tone={r.direction === "BUY" ? "pos" : "neg"}>{r.direction}</Badge> },
@@ -138,8 +180,33 @@ export default function Backtest() {
                 { key: "seg", header: L("Segment", "بخش"), render: (r) => <Badge tone={r.segment === "OOS" ? "teal" : "neutral"}>{r.segment}</Badge> },
                 { key: "p", header: "P&L", num: true, sort: (r) => Number(r.pnl), render: (r) => <span className={Number(r.pnl) >= 0 ? "pos" : "neg"}>{num(r.pnl)}</span> }]} />
             ) : tab === "walkforward" ? (
-              <StateView kind="future" title={L("Walk-forward needs the optimizer", "Walk-forward به بهینه‌ساز نیاز دارد")} body={L("It re-optimizes on rolling windows; the optimizer is planned for Phase 2. Not simulated here.", "در پنجره‌های غلتان دوباره بهینه‌سازی می‌کند؛ بهینه‌ساز برای فاز دو برنامه‌ریزی شده است. اینجا شبیه‌سازی نمی‌شود.")} />
-            ) : res.monte_carlo ? (
+              <div className="grid min-w-0 gap-3 p-4 [&>*]:min-w-0">
+                <p className="text-[12px] text-fg-3">{L("Enter values to try (comma-separated). The data is cut into 4 rolling windows: parameters are chosen on 3 segments and judged on the next, unseen one.", "مقادیر آزمایشی را با کاما وارد کنید. داده به ۴ پنجره غلتان تقسیم می‌شود: پارامتر روی ۳ بخش انتخاب و روی بخش بعدیِ دیده‌نشده سنجیده می‌شود.")}</p>
+                <div className="grid gap-2 md:grid-cols-2">{paramPaths.map((p) => (
+                  <Field key={p.path} label={`${p.path} (${L("now", "فعلی")} ${p.now})`}>{(id) => <input id={id} dir="ltr" className={`${inputCls} num`} placeholder={`${p.now}`} value={grid[p.path] ?? ""} onChange={(e) => setGrid({ ...grid, [p.path]: e.target.value })} />}</Field>))}</div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="primary" icon={<Play size={15} />} onClick={runWf} disabledReason={wfBusy ? L("Running…", "در حال اجرا…") : blocker ?? (!Object.keys(parsedGrid).length ? L("Enter at least one value list.", "حداقل یک فهرست مقدار وارد کنید.") : combos > 200 ? L("Over 200 combinations.", "بیش از ۲۰۰ ترکیب.") : undefined)}>{L("Run walk-forward", "اجرای Walk-forward")}</Button>
+                  <span className="num text-[12px] text-fg-3">{Object.keys(parsedGrid).length ? `${combos} ${L("combinations × 4 folds", "ترکیب × ۴ پنجره")}` : ""}</span>
+                </div>
+                {wfErr && <Notice tone="neg">{wfErr}</Notice>}
+                {wf && <>
+                  {wf.warnings.map((w) => <Notice key={w} tone="warn"><span dir="auto">{w}</span></Notice>)}
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[
+                    [L("Efficiency (OOS ÷ IS)", "کارایی (خارج ÷ داخل)"), wf.efficiency == null ? "—" : wf.efficiency.toFixed(2)],
+                    [L("Unseen trades", "معاملات دیده‌نشده"), String(wf.oos_combined.total_trades)],
+                    [L("Unseen profit factor", "PF دیده‌نشده"), num(wf.oos_combined.profit_factor)],
+                    [L("Params stable?", "پارامتر پایدار؟"), wf.params_stable_across_folds ? L("yes", "بله") : L("no", "خیر")]].map(([k, v]) => <div key={k} className="rounded-[12px] bg-surface-2 p-3"><div className="text-[11.5px] text-fg-3">{k}</div><div className="num mt-1 text-[17px] font-semibold" style={{ textAlign: "start" }}>{v}</div></div>)}</div>
+                  <div className="min-w-0 overflow-x-auto"><DataTable caption="Walk-forward folds" rowKey={(r) => String(r.fold)} rows={wf.folds} columns={[
+                    { key: "f", header: "#", render: (r) => r.fold },
+                    { key: "tw", header: L("Test window", "پنجره آزمون"), render: (r) => <span className="num">{r.test_window[0].slice(0, 10)} → {r.test_window[1].slice(0, 10)}</span> },
+                    { key: "p", header: L("Chosen params", "پارامتر انتخابی"), render: (r) => <span dir="ltr" className="num text-[11.5px]">{r.best_params ? Object.entries(r.best_params).map(([k, v]) => `${k.split(".").slice(-2).join(".")}=${v}`).join(", ") : r.note}</span> },
+                    { key: "is", header: L("Train score", "امتیاز آموزش"), num: true, render: (r) => num(r.train_score) },
+                    { key: "n", header: L("Test trades", "معاملات آزمون"), num: true, render: (r) => r.result?.trades ?? "—" },
+                    { key: "pf", header: L("Test PF", "PF آزمون"), num: true, render: (r) => num(r.result?.profit_factor) },
+                    { key: "np", header: L("Test net", "خالص آزمون"), num: true, render: (r) => r.result ? <span className={Number(r.result.net_profit) >= 0 ? "pos" : "neg"}>{usd(r.result.net_profit)}</span> : "—" }]} /></div>
+                </>}
+              </div>
+            ) : res?.monte_carlo ? (
               <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-3 xl:grid-cols-6">{[
                 [L("Runs", "تعداد اجرا"), String(res.monte_carlo.runs)], [L("Median max DD", "میانه بیشینه افت"), pct(res.monte_carlo.max_drawdown_p50)],
                 [L("95th pct max DD", "صدک ۹۵ افت"), pct(res.monte_carlo.max_drawdown_p95)], [L("5th pct final equity", "صدک ۵ سرمایه نهایی"), usd(res.monte_carlo.final_equity_p5)],
