@@ -15,7 +15,7 @@ fn backend_config(state: State<'_, Arc<Backend>>) -> BackendConfig {
 
 #[tauri::command]
 fn app_info() -> serde_json::Value {
-    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "phase": 0, "trading": "locked" })
+    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "trading": "live trading off by default; paper only" })
 }
 
 pub fn run() {
@@ -39,7 +39,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&show, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Gold Trading System (Phase 0)")
+                .tooltip("Gold Trading System")
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "show" => { if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); } }
@@ -52,6 +52,10 @@ pub fn run() {
             // (fail closed) and keeps working with DEMO data in the meantime.
             let be = backend_for_setup.clone();
             let res = app.path().resource_dir().ok();
+            if let Ok(d) = app.path().app_data_dir() {
+                let _ = std::fs::create_dir_all(&d);
+                be.set_data_dir(d);
+            }
             std::thread::spawn(move || {
                 let mut attempts = 0u32;
                 loop {

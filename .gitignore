@@ -16,3 +16,11 @@ coverage/
 playwright-report/
 test-results/
 desktop/src-tauri/gen/
+build/
+backend/dist/
+desktop/src-tauri/sidecar/
+scripts/node_modules/
+scripts/package-lock.json
+web-shots/
+win-shots/
+dist-win/

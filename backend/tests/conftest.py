@@ -46,3 +46,36 @@ def db_client():  # type: ignore[no-untyped-def]
     client = TestClient(application)
     client.engine = engine  # type: ignore[attr-defined]  # lets tests inspect / tamper with stored rows
     return client
+
+
+@pytest.fixture
+def pg_client():  # type: ignore[no-untyped-def]
+    """TestClient on a real PostgreSQL (GTS_TEST_PG_URL) whose schema was created by `alembic upgrade head`.
+
+    Every table except alembic_version is truncated first, so each test starts empty. Skipped without the env var.
+    """
+    url = os.environ.get("GTS_TEST_PG_URL")
+    if not url:
+        pytest.skip("GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)")
+    from sqlalchemy import create_engine, inspect, text
+    from sqlalchemy.orm import sessionmaker
+
+    from app.database.session import get_session
+
+    engine = create_engine(url, future=True)
+    tables = [t for t in inspect(engine).get_table_names() if t != "alembic_version"]
+    if not tables:
+        pytest.fail("PostgreSQL schema is empty: run `alembic upgrade head` first")
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
+    maker = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def override():  # type: ignore[no-untyped-def]
+        with maker() as s:
+            yield s
+
+    application = create_app()
+    application.dependency_overrides[get_session] = override
+    client = TestClient(application)
+    client.engine = engine  # type: ignore[attr-defined]
+    return client

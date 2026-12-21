@@ -1,17 +1,204 @@
-# CI definition (not executed yet: nothing is pushed in Phase 0).
+# CI + Windows packaging.
+# - backend: ruff, mypy, pytest (SQLite) and Alembic + pytest against a real PostgreSQL 17 service
+# - frontend: typecheck, eslint, vitest, production build, Playwright screenshots (web build + live backend)
+# - windows: backend tests on Windows, PyInstaller sidecar, cargo test, `tauri build` (NSIS + MSI),
+#   portable ZIP, silent install + launch of the real app and a WebView2 smoke test with screenshots
+# - release: on a v* tag, attaches the Windows artifacts to a GitHub pre-release
 name: ci
-on: [pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: gts, POSTGRES_PASSWORD: gts_ci_password, POSTGRES_DB: gts }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gts" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements*.txt }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: mypy app
+      - name: pytest (SQLite)
+        run: pytest -q
+      - name: Alembic on PostgreSQL 17 (upgrade, check, downgrade, upgrade)
+        env: { GTS_DATABASE_URL: "postgresql+psycopg://gts:gts_ci_password@127.0.0.1:5432/gts" }
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
+      - name: pytest (PostgreSQL)
+        env: { GTS_TEST_PG_URL: "postgresql+psycopg://gts:gts_ci_password@127.0.0.1:5432/gts" }
+        run: pytest -q -m postgres
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements*.txt }
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - name: build (web panel, token for the CI backend only)
+        working-directory: frontend
+        env: { VITE_GTS_TOKEN: ci-screenshot-token }
+        run: npm run build
+      - name: Start backend (SQLite, temp data dir)
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          export GTS_DATA_DIR=$RUNNER_TEMP/gts GTS_LOCAL_API_TOKEN=ci-screenshot-token GTS_API_PORT=8765
+          nohup python gts_server.py > $RUNNER_TEMP/backend.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8765/api/v1/health/live && break; sleep 1; done
+      - name: Playwright screenshots (dark + light, EN + FA)
+        run: |
+          (cd frontend && nohup npx vite preview --port 4173 --strictPort --host 127.0.0.1 > $RUNNER_TEMP/preview.log 2>&1 &)
+          cd scripts && npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173 > /dev/null && break; sleep 1; done
+          node shots.mjs --url http://127.0.0.1:4173/ --out ../web-shots --require-backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: web-screenshots, path: web-shots, if-no-files-found: ignore }
+
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements*.txt }
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: "**/package-lock.json" }
       - uses: dtolnay/rust-toolchain@stable
-      - run: ./scripts/setup.ps1
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "desktop/src-tauri -> target" }
+
+      - name: Backend tests on Windows
+        working-directory: backend
+        run: |
+          pip install -r requirements-dev.txt pyinstaller
+          pytest -q
+      - name: Build backend sidecar (PyInstaller onedir)
+        working-directory: backend
+        run: pyinstaller --noconfirm gts-backend.spec
+      - name: Smoke-test sidecar (migrate SQLite, serve, auth)
+        working-directory: backend
         shell: pwsh
-      - run: ./scripts/test.ps1
+        run: |
+          $env:GTS_DATA_DIR = "$env:RUNNER_TEMP\gts-smoke"; $env:GTS_LOCAL_API_TOKEN = "smoke"; $env:GTS_API_PORT = "8790"
+          $p = Start-Process -FilePath dist\gts-backend\gts-backend.exe -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://127.0.0.1:8790/api/v1/health/live | Out-Null; $ok = $true; break } catch { Start-Sleep 1 } }
+          if (-not $ok) { Get-Content "$env:GTS_DATA_DIR\logs\backend.log" -ErrorAction SilentlyContinue; throw "sidecar did not start" }
+          $h = Invoke-RestMethod http://127.0.0.1:8790/api/v1/health/system -Headers @{ "X-GTS-Token" = "smoke" }
+          $h | ConvertTo-Json -Depth 5
+          try { Invoke-RestMethod http://127.0.0.1:8790/api/v1/health/system; throw "no-token request was accepted" } catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw } }
+          if (-not (Test-Path "$env:GTS_DATA_DIR\gts.db")) { throw "SQLite DB not created" }
+          Stop-Process -Id $p.Id -Force
+      - name: Stage sidecar for the bundle
         shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop\src-tauri\sidecar | Out-Null
+          Copy-Item -Recurse -Force backend\dist\gts-backend desktop\src-tauri\sidecar\gts-backend
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: Desktop cargo test
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+      - name: tauri build (NSIS + MSI)
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npx tauri build --config src-tauri/tauri.bundle.conf.json
+      - name: Collect artifacts (installer, MSI, portable ZIP, checksums)
+        shell: pwsh
+        run: |
+          $ver = (Get-Content desktop\src-tauri\tauri.conf.json | ConvertFrom-Json).version
+          $out = New-Item -ItemType Directory -Force dist-win
+          $b = "desktop\src-tauri\target\release\bundle"
+          Copy-Item "$b\nsis\*.exe" $out
+          Copy-Item "$b\msi\*.msi" $out
+          $port = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\GoldTradingSystem-portable"
+          Copy-Item desktop\src-tauri\target\release\gold-trading-system.exe "$port\GoldTradingSystem.exe"
+          Copy-Item -Recurse backend\dist\gts-backend "$port\gts-backend"
+          "Portable build: run GoldTradingSystem.exe. Keep the gts-backend folder next to it. Needs Microsoft Edge WebView2 Runtime (preinstalled on Windows 11). Data is stored in %APPDATA%\dev.goldtradingsystem.desktop" | Set-Content "$port\README.txt"
+          Compress-Archive -Path "$port\*" -DestinationPath "$out\GoldTradingSystem_${ver}_x64_portable.zip"
+          Get-ChildItem $out | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object "$out\SHA256SUMS.txt"
+      - name: Install silently, launch the real app, WebView2 smoke test + screenshots
+        shell: pwsh
+        run: |
+          $inst = Get-ChildItem dist-win\*-setup.exe | Select-Object -First 1
+          Start-Process $inst.FullName -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter gold-trading-system.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "installed app not found" }
+          "Installed: $($exe.FullName)"
+          Get-ChildItem (Join-Path $exe.DirectoryName "gts-backend") | Select-Object -First 5
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          Push-Location scripts; npm install --no-audit --no-fund; Pop-Location
+          node scripts/shots.mjs --cdp http://127.0.0.1:9222 --out win-shots --require-backend
+          $code = $LASTEXITCODE
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+          $bmp.Save("win-shots\desktop-screen.png")
+          Get-ChildItem "$env:APPDATA\dev.goldtradingsystem.desktop" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length
+          Get-Content "$env:APPDATA\dev.goldtradingsystem.desktop\logs\backend.log" -Tail 30 -ErrorAction SilentlyContinue
+          $tree = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "gts-backend.exe" }
+          "sidecar processes while app runs: $($tree.Count)"
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep 3
+          "sidecar processes after kill: $((Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'gts-backend.exe' }).Count)"
+          if ($code -ne 0) { throw "WebView2 smoke test failed ($code)" }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installers, path: dist-win }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-screenshots, path: win-shots, if-no-files-found: ignore }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [backend, frontend, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-installers, path: dist-win }
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          body_path: docs/RELEASE_NOTES.md
+          files: dist-win/*

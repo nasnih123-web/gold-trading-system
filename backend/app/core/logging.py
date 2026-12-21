@@ -26,6 +26,28 @@ def redact(text: str) -> str:
 
 
 def configure_logging() -> None:
-    handler = logging.StreamHandler()
-    handler.addFilter(RedactingFilter())
-    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
+    """Console logging when a console exists, plus a rotating file in GTS_DATA_DIR when that is set.
+
+    The packaged Windows sidecar runs without a console (sys.stderr is None), so a StreamHandler alone
+    would raise on the first log line.
+    """
+    import os
+    import sys
+    from logging.handlers import RotatingFileHandler
+
+    handlers: list[logging.Handler] = []
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler())
+    data_dir = os.environ.get("GTS_DATA_DIR")
+    if data_dir:
+        try:
+            os.makedirs(os.path.join(data_dir, "logs"), exist_ok=True)
+            handlers.append(RotatingFileHandler(os.path.join(data_dir, "logs", "backend.log"),
+                                                maxBytes=2_000_000, backupCount=3, encoding="utf-8"))
+        except OSError:
+            pass
+    if not handlers:
+        handlers.append(logging.NullHandler())
+    for h in handlers:
+        h.addFilter(RedactingFilter())
+    logging.basicConfig(level=logging.INFO, handlers=handlers, force=True)
