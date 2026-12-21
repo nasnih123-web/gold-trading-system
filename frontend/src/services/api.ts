@@ -81,6 +81,7 @@ export interface BacktestResult {
   walk_forward: null;
   trades: { direction: string; entry_time: string; exit_time: string; entry_price: string; exit_price: string; stop_loss: string; take_profit: string | null; volume: string; pnl: string; commission: string; exit_reason: string; segment: string }[];
   warnings: string[];
+  contract_spec?: { source: "saved" | "inline"; verification: "VERIFIED" | "UNVERIFIED" }; skipped_signals?: number; skipped_margin?: number;
 }
 export interface RiskState {
   risk_per_trade: string | null; daily_loss_limit: string | null; weekly_loss_limit: string | null; monthly_loss_limit: string | null;
@@ -94,4 +95,15 @@ export interface WalkForwardFold {
 export interface WalkForwardResult {
   is_demo: boolean; bar_count: number; objective: string; combinations: number; folds: WalkForwardFold[]; oos_combined: Stats;
   efficiency: number | null; params_stable_across_folds: boolean; warnings: string[];
+}
+
+// ---- Increment 3: broker-agnostic contract specs
+export const SPEC_FIELDS = ["contract_size", "tick_size", "tick_value", "min_volume", "volume_step", "max_volume", "leverage", "margin_rate", "spread", "commission_per_lot_side"] as const;
+export type SpecField = (typeof SPEC_FIELDS)[number];
+export type ContractSpecRow = { symbol: string; exists: boolean; verification: "VERIFIED" | "UNVERIFIED"; source: string | null; verified_at: string | null;
+  account_currency: string | null; missing_for_sizing: string[]; missing_for_margin: string[] } & Record<SpecField, string | null>;
+export interface PositionSizeResult {
+  symbol: string; status: "OK" | "BELOW_MIN_VOLUME" | "INSUFFICIENT_MARGIN" | "INCOMPLETE_SPEC" | "INVALID_INPUT"; verification: "VERIFIED" | "UNVERIFIED";
+  volume: string | null; risk_budget: string | null; loss_per_lot_at_stop: string | null; risk_at_volume: string | null; risk_pct_at_volume: string | null;
+  risk_pct_at_min_volume: string | null; margin_required: string | null; missing_fields: string[]; reasons: string[];
 }

@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Plus, Save, Trash2, XCircle } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Button, Card, Field, Notice, Segmented, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
-import { apiPost } from "@/services/api";
+import { apiGet, apiPost, type StrategyRow } from "@/services/api";
 
 /** Structured rule builder: produces exactly the backend's StrategyDefinition (schema_version 1). Nothing is executed in the UI. */
 type IndType = "sma" | "ema" | "rsi" | "atr" | "highest" | "lowest";
@@ -30,6 +30,26 @@ export function toDefinition(inds: Ind[], longC: Cond[], shortC: Cond[], logic: 
   if (gs) d.entry_short = gs;
   if (tp.type !== "none") d.take_profit = { type: tp.type, value: Number(tp.value) };
   return d;
+}
+
+type Def = { indicators?: Record<string, { type: IndType; period: number; source?: Ind["source"] }>; entry_long?: Record<string, { op: Op; left: unknown; right: unknown }[]>;
+  entry_short?: Record<string, { op: Op; left: unknown; right: unknown }[]>; stop_loss: { type: string; value: number; period?: number }; take_profit?: { type: string; value: number };
+  exit_long?: unknown; exit_short?: unknown };
+
+/** Inverse of toDefinition. Returns null when the definition uses something this form cannot show faithfully. */
+export function fromDefinition(d: Def) {
+  const groups = [d.entry_long, d.entry_short].filter(Boolean) as Record<string, unknown[]>[];
+  const keys = new Set(groups.flatMap((g) => Object.keys(g).filter((k) => (g[k] as unknown[]).length)));
+  if (keys.size > 1) return null; // mixes ALL and ANY
+  const logic = (keys.values().next().value ?? "all") as "all" | "any";
+  const rows = (g?: Record<string, { op: Op; left: unknown; right: unknown }[]>) => (g?.[logic] ?? []).map((c) => ({ op: c.op, left: String(c.left), right: String(c.right) }));
+  return {
+    inds: Object.entries(d.indicators ?? {}).map(([key, v]) => ({ key, type: v.type, period: String(v.period), source: v.source ?? "close" })) as Ind[],
+    longC: rows(d.entry_long), shortC: rows(d.entry_short), logic,
+    sl: { type: d.stop_loss.type, value: String(d.stop_loss.value), period: String(d.stop_loss.period ?? 14) },
+    tp: d.take_profit ? { type: d.take_profit.type, value: String(d.take_profit.value) } : { type: "none", value: "" },
+    exits: { ...(d.exit_long ? { exit_long: d.exit_long } : {}), ...(d.exit_short ? { exit_short: d.exit_short } : {}) },
+  };
 }
 
 function CondRows({ title, rows, set, operands }: { title: string; rows: Cond[]; set: (r: Cond[]) => void; operands: string[] }) {
@@ -63,8 +83,22 @@ export default function RulesForm() {
   const [tp, setTp] = useState({ type: "r_multiple", value: "2" });
   const [check, setCheck] = useState<{ valid: boolean; errors: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [list, setList] = useState<StrategyRow[]>([]);
+  const [target, setTarget] = useState("new");
+  const [exits, setExits] = useState<Record<string, unknown>>({});
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  useEffect(() => { if (be.status === "up") apiGet<StrategyRow[]>("/strategies").then(setList).catch(() => setList([])); }, [be.status]);
+  const pick = (id: string) => {
+    setTarget(id); setLoadErr(null); setCheck(null);
+    if (id === "new") { setExits({}); return; }
+    const row = list.find((r) => r.id === id);
+    const f = row?.definition ? fromDefinition(row.definition as unknown as Def) : null;
+    if (!row || !f) { setLoadErr(L("This version mixes ALL and ANY groups and cannot be edited here.", "این نسخه گروه‌های «همه» و «هرکدام» را ترکیب کرده و اینجا قابل ویرایش نیست.")); setTarget("new"); return; }
+    setName(row.name); setInds(f.inds); setLongC(f.longC); setShortC(f.shortC); setLogic(f.logic); setSl(f.sl); setTp(f.tp); setExits(f.exits);
+  };
+  const targetRow = list.find((r) => r.id === target);
   const operands = useMemo(() => [...inds.map((i) => i.key.trim()).filter(Boolean), ...PRICES], [inds]);
-  const def = toDefinition(inds, longC, shortC, logic, sl, tp);
+  const def = { ...toDefinition(inds, longC, shortC, logic, sl, tp), ...exits };
   const offline = be.status !== "up" ? L("Backend is not reachable.", "Backend در دسترس نیست.") : undefined;
 
   const validate = async () => { setBusy(true); try { setCheck(await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", def)); } catch (e) { setCheck({ valid: false, errors: [(e as Error).message] }); } finally { setBusy(false); } };
@@ -73,7 +107,14 @@ export default function RulesForm() {
     try {
       const v = await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", def); setCheck(v);
       if (!v.valid) return;
-      await apiPost("/strategies", { name, definition: def, source_type: "VISUAL" });
+      if (targetRow) {
+        const v = await apiPost<{ version: number }>(`/strategies/${targetRow.id}/versions`, { definition: def });
+        setList(await apiGet<StrategyRow[]>("/strategies"));
+        toast({ kind: "success", title: L(`Saved as version ${v.version}`, `به‌عنوان نسخه ${v.version} ذخیره شد`), body: L("Earlier versions are kept unchanged.", "نسخه‌های قبلی بدون تغییر حفظ می‌شوند.") });
+        return;
+      }
+      const created = await apiPost<{ id: string }>("/strategies", { name, definition: def, source_type: "VISUAL" });
+      const fresh = await apiGet<StrategyRow[]>("/strategies"); setList(fresh); setTarget(created.id);
       toast({ kind: "success", title: L("Strategy saved (DRAFT)", "استراتژی ذخیره شد (پیش‌نویس)"), body: L("Find it in Strategies and Backtest Lab. It cannot trade.", "در صفحه استراتژی‌ها و بک‌تست موجود است. امکان معامله ندارد.") });
     } catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); } finally { setBusy(false); }
   };
@@ -114,10 +155,15 @@ export default function RulesForm() {
       <div className="grid content-start gap-3">
         <Card title={L("Save", "ذخیره")}>
           <div className="grid gap-3">
-            <Field label={L("Strategy name", "نام استراتژی")}>{(id) => <input id={id} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+            <Field label={L("Save to", "ذخیره در")}>{(id) => <select id={id} className={inputCls} value={target} onChange={(e) => pick(e.target.value)}>
+              <option value="new">{L("New strategy", "استراتژی جدید")}</option>{list.filter((r) => !r.archived).map((r) => <option key={r.id} value={r.id}>{r.name} (v{r.version})</option>)}</select>}</Field>
+            {loadErr && <Notice tone="warn">{loadErr}</Notice>}
+            {targetRow ? <p className="text-[12px] text-fg-3">{L(`Will be saved as version ${(targetRow.version ?? 0) + 1} of “${targetRow.name}”. Earlier versions stay unchanged and backtests keep pointing to the version they ran on.`, `به‌عنوان نسخه ${(targetRow.version ?? 0) + 1} از «${targetRow.name}» ذخیره می‌شود. نسخه‌های قبلی تغییر نمی‌کنند و هر بک‌تست به نسخه خودش اشاره دارد.`)}</p>
+              : <Field label={L("Strategy name", "نام استراتژی")}>{(id) => <input id={id} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />}</Field>}
+            {Object.keys(exits).length > 0 && <Notice tone="teal">{L("This version has exit-rule groups; they are kept as they are.", "این نسخه گروه قوانین خروج دارد؛ بدون تغییر حفظ می‌شوند.")}</Notice>}
             <div className="flex gap-2">
               <Button disabledReason={offline ?? (busy ? "…" : undefined)} onClick={validate}>{L("Validate", "اعتبارسنجی")}</Button>
-              <Button variant="primary" icon={<Save size={15} />} disabledReason={offline ?? (busy ? "…" : !name.trim() ? L("Enter a name.", "نام را وارد کنید.") : undefined)} onClick={save}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
+              <Button variant="primary" icon={<Save size={15} />} disabledReason={offline ?? (busy ? "…" : !name.trim() ? L("Enter a name.", "نام را وارد کنید.") : undefined)} onClick={save}>{targetRow ? L("Save new version", "ذخیره نسخه جدید") : L("Save draft", "ذخیره پیش‌نویس")}</Button>
             </div>
             {check && (check.valid ? <div className="flex items-center gap-2 text-[13px] text-pos"><CheckCircle2 size={16} />{L("Valid — the backend accepts this definition", "معتبر — Backend این تعریف را می‌پذیرد")}</div>
               : <ul className="space-y-1.5" dir="ltr">{check.errors.map((m) => <li key={m} className="flex gap-2 text-[12px] text-warn"><XCircle size={13} className="mt-[3px] shrink-0" />{m}</li>)}</ul>)}

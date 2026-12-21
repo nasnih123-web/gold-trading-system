@@ -158,3 +158,30 @@ class BacktestRun(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     __table_args__ = (Index("ix_backtest_runs_user_created", "user_id", "created_at"),)
+
+
+class ContractSpec(IdMixin, TimestampMixin, Base):
+    """Broker-specific contract specification for one symbol, entered by the owner (no broker is assumed).
+
+    `verification` is VERIFIED only when the owner confirms the values against the broker's own specification
+    (e.g. MT5 → Symbol → Specification) and names that source. Anything else is UNVERIFIED.
+    """
+
+    __tablename__ = "contract_specs"
+    __table_args__ = (UniqueConstraint("user_id", "symbol", name="uq_contract_specs_user_symbol"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    account_currency: Mapped[str | None] = mapped_column(String(10))
+    contract_size: Mapped[Decimal | None]
+    tick_size: Mapped[Decimal | None]
+    tick_value: Mapped[Decimal | None]  # value of one tick for 1.0 lot, in account currency
+    min_volume: Mapped[Decimal | None]
+    volume_step: Mapped[Decimal | None]
+    max_volume: Mapped[Decimal | None]
+    leverage: Mapped[Decimal | None]  # e.g. 100 for 1:100
+    margin_rate: Mapped[Decimal | None]  # optional; fraction of notional (overrides leverage when set)
+    spread: Mapped[Decimal | None]  # typical spread in price units
+    commission_per_lot_side: Mapped[Decimal | None]
+    verification: Mapped[str] = mapped_column(String(12), default="UNVERIFIED")  # VERIFIED | UNVERIFIED
+    source: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[datetime | None]

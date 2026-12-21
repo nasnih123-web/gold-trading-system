@@ -5,6 +5,7 @@ import { Lock, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Badge, Button, Card, Field, Notice, PageHeader, Switch, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
+import ContractSection from "./ContractSpecs";
 
 const FIELDS = [
   ["risk_per_trade", "Risk per trade (%)", "ریسک هر معامله (٪)"], ["daily_loss_limit", "Daily loss limit (%)", "حد زیان روزانه (٪)"],
@@ -70,6 +71,7 @@ export default function Risk() {
           <Button variant="primary" onClick={save} disabledReason={saving ? L("Saving…", "در حال ذخیره…") : status === "OFFLINE" || status === "UNAVAILABLE" ? L("Backend/database unavailable", "Backend یا پایگاه داده در دسترس نیست") : undefined}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
         </div>
       </div>
+      <ContractSection />
     </div>
   );
 }

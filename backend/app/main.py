@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api.routes import backtests, health, market, strategies, trading
+from app.api.routes import backtests, health, instruments, market, strategies, trading
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.security import require_local_token
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
     app.include_router(trading.router, prefix="/api/v1", dependencies=auth)
     app.include_router(strategies.router, prefix="/api/v1", dependencies=auth)
     app.include_router(backtests.router, prefix="/api/v1", dependencies=auth)
+    app.include_router(instruments.router, prefix="/api/v1", dependencies=auth)
     return app
 
 

@@ -106,3 +106,65 @@ def test_walk_forward_endpoint(db_client) -> None:  # type: ignore[no-untyped-de
     assert r.json()["is_demo"] is True and len(r.json()["folds"]) == 3
     bad = c.post("/api/v1/backtests/walk-forward", json=body | {"grid": {"x.y": [1]}}, headers=h)
     assert bad.status_code == 422
+
+
+SPEC = {
+    "account_currency": "USD",
+    "contract_size": "100",
+    "tick_size": "0.01",
+    "tick_value": "1",
+    "min_volume": "0.01",
+    "volume_step": "0.01",
+    "max_volume": "50",
+    "leverage": "100",
+    "spread": "0.3",
+    "commission_per_lot_side": "3.5",
+}
+
+
+def test_contract_spec_verification_rules_and_audit(db_client) -> None:  # type: ignore[no-untyped-def]
+    c = db_client
+    empty = c.get("/api/v1/instruments/XAUUSD/spec", headers=H).json()
+    assert empty["exists"] is False and empty["verification"] == "UNVERIFIED" and "tick_value" in empty["missing_for_sizing"]
+    assert c.put("/api/v1/instruments/NOPE/spec", json=SPEC, headers=H).status_code == 404
+    # verification needs a source
+    assert c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"confirm_verified": True}, headers=H).status_code == 422
+    # verification needs margin info
+    no_lev = {k: v for k, v in SPEC.items() if k != "leverage"}
+    r = c.put("/api/v1/instruments/XAUUSD/spec", json=no_lev | {"confirm_verified": True, "source": "MT5 spec"}, headers=H)
+    assert r.status_code == 422
+    ok = c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"confirm_verified": True, "source": "MT5 spec"}, headers=H).json()
+    assert ok["verification"] == "VERIFIED" and ok["verified_at"]
+    # any later save without re-confirming drops back to UNVERIFIED
+    again = c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"spread": "0.4"}, headers=H).json()
+    assert again["verification"] == "UNVERIFIED" and again["spread"].startswith("0.4")
+    listed = {s["symbol"]: s for s in c.get("/api/v1/instruments/specs", headers=H).json()}
+    assert listed["XAUUSD"]["exists"] and not listed["IR-EMAMI"]["exists"]
+
+
+def test_position_size_endpoint(db_client) -> None:  # type: ignore[no-untyped-def]
+    c = db_client
+    body = {"equity": "10000", "entry": "2650", "stop": "2640", "risk_pct": "1"}
+    r = c.post("/api/v1/instruments/XAUUSD/position-size", json=body, headers=H).json()
+    assert r["status"] == "INCOMPLETE_SPEC" and r["volume"] is None and r["verification"] == "UNVERIFIED"
+    c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC, headers=H)
+    r = c.post("/api/v1/instruments/XAUUSD/position-size", json=body, headers=H).json()
+    assert r["status"] == "OK" and r["volume"] == "0.09" and r["verification"] == "UNVERIFIED"
+    small = c.post("/api/v1/instruments/XAUUSD/position-size", json=body | {"equity": "500"}, headers=H).json()
+    assert small["status"] == "BELOW_MIN_VOLUME" and small["volume"] is None
+
+
+def test_backtest_with_saved_spec(db_client) -> None:  # type: ignore[no-untyped-def]
+    c = db_client
+    sv = next(r["version_id"] for r in c.get("/api/v1/strategies", headers=H).json() if r["name"] == "EMA Trend Cross")
+    body = {"strategy_version_id": sv, "bars": 1200, "use_saved_spec": True, "save": False, "initial_capital": "10000"}
+    assert c.post("/api/v1/backtests", json=body, headers=H).status_code == 422  # no saved spec yet
+    assert c.post("/api/v1/backtests", json=body | {"use_saved_spec": False}, headers=H).status_code == 422  # no contract size
+    c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"confirm_verified": True, "source": "MT5 spec"}, headers=H)
+    resp = c.post("/api/v1/backtests", json=body | {"sizing": "risk"}, headers=H)
+    assert resp.status_code == 200, resp.text
+    r = resp.json()
+    assert r["contract_spec"] == {"source": "saved", "verification": "VERIFIED"}
+    assert not any("UNVERIFIED" in w for w in r["warnings"])
+    inline = c.post("/api/v1/backtests", json=body | {"use_saved_spec": False, "contract_size": "100"}, headers=H).json()
+    assert inline["contract_spec"]["verification"] == "UNVERIFIED" and any("UNVERIFIED" in w for w in inline["warnings"])

@@ -9,10 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.routes.instruments import to_spec
 from app.database.session import get_session
-from app.models import BacktestRun, StrategyVersion
+from app.models import BacktestRun, ContractSpec, StrategyVersion
 from app.modules.backtesting.csv_import import CsvError, parse_csv
 from app.modules.backtesting.engine import BacktestConfig, Candle, run_backtest, summarize
+from app.modules.instruments.contract import REQUIRED_FOR_SIZING
 from app.modules.optimization.walkforward import OptimizationError, walk_forward
 from app.modules.strategies.rules import StrategyDefinition
 from app.services import demo_data
@@ -33,7 +35,14 @@ class BacktestIn(BaseModel):
     csv: str | None = Field(default=None, max_length=30_000_000)
     initial_capital: Annotated[Decimal, Field(gt=0)] = Decimal("100")
     volume_lots: Annotated[Decimal, Field(gt=0)] = Decimal("0.01")
-    contract_size: Annotated[Decimal, Field(gt=0)]
+    contract_size: Annotated[Decimal | None, Field(default=None, gt=0)] = None
+    tick_size: Annotated[Decimal | None, Field(default=None, gt=0)] = None
+    tick_value: Annotated[Decimal | None, Field(default=None, gt=0)] = None
+    leverage: Annotated[Decimal | None, Field(default=None, gt=0)] = None
+    margin_rate: Annotated[Decimal | None, Field(default=None, gt=0, le=1)] = None
+    use_saved_spec: bool = (
+        False  # take contract size, ticks, volumes, leverage, spread, commission from /instruments/{symbol}/spec
+    )
     spread: Pos = Decimal("0")
     slippage: Pos = Decimal("0")
     commission_per_lot: Pos = Decimal("0")
@@ -50,6 +59,10 @@ class BacktestIn(BaseModel):
     def _check(self) -> BacktestIn:
         if (self.strategy_version_id is None) == (self.definition is None):
             raise ValueError("give exactly one of strategy_version_id or definition")
+        if not self.use_saved_spec and self.contract_size is None:
+            raise ValueError("contract_size is required (or use_saved_spec=true); it is never assumed")
+        if (self.tick_size is None) != (self.tick_value is None):
+            raise ValueError("give both tick_size and tick_value, or neither")
         if self.data_source == "CSV" and not self.csv:
             raise ValueError("data_source CSV requires csv")
         return self
@@ -88,8 +101,39 @@ def _candles(body: BacktestIn) -> list[Candle]:
     return candles
 
 
-def _config(body: BacktestIn) -> BacktestConfig:
-    return BacktestConfig(
+def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
+    """Inline values are always UNVERIFIED. A saved spec keeps its own verification state."""
+    if body.use_saved_spec:
+        owner = get_or_create_owner(db)
+        row = db.scalar(select(ContractSpec).where(ContractSpec.user_id == owner.id, ContractSpec.symbol == body.symbol))
+        spec = to_spec(row)
+        missing = spec.missing(("contract_size",) + REQUIRED_FOR_SIZING)
+        if row is None or missing:
+            raise HTTPException(422, f"saved contract spec for {body.symbol} is missing: {', '.join(missing) or 'all fields'}")
+        assert spec.contract_size and spec.min_volume and spec.volume_step
+        cfg = BacktestConfig(
+            body.initial_capital,
+            body.volume_lots,
+            spec.contract_size,
+            spec.spread or Decimal(0),
+            body.slippage,
+            spec.commission_per_lot_side or Decimal(0),
+            body.oos_fraction,
+            body.monte_carlo_runs,
+            sizing=body.sizing,
+            risk_pct=body.risk_pct,
+            min_lot=spec.min_volume,
+            lot_step=spec.volume_step,
+            max_lot=spec.max_volume or Decimal("1e9"),
+            tick_size=spec.tick_size,
+            tick_value=spec.tick_value,
+            leverage=spec.leverage,
+            margin_rate=spec.margin_rate,
+            spec_verified=spec.verified,
+        )
+        return cfg, {"source": "saved", "verification": row.verification}
+    assert body.contract_size is not None
+    cfg = BacktestConfig(
         body.initial_capital,
         body.volume_lots,
         body.contract_size,
@@ -103,7 +147,12 @@ def _config(body: BacktestIn) -> BacktestConfig:
         min_lot=body.min_lot,
         lot_step=body.lot_step,
         max_lot=body.max_lot,
+        tick_size=body.tick_size,
+        tick_value=body.tick_value,
+        leverage=body.leverage,
+        margin_rate=body.margin_rate,
     )
+    return cfg, {"source": "inline", "verification": "UNVERIFIED"}
 
 
 @router.post("")
@@ -111,7 +160,7 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
     defn = _definition(body, db)
     candles = _candles(body)
-    cfg = _config(body)
+    cfg, spec_meta = _config(body, db)
     result = run_backtest(defn, candles, cfg)
     summary = summarize(result, cfg, body.timeframe)
     summary["skipped_signals"] = result.skipped_too_small
@@ -122,14 +171,19 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
         "first_bar": candles[0].t.isoformat(),
         "last_bar": candles[-1].t.isoformat(),
         "execution_model": "next_bar_open; stop-before-target when both touched in one bar",
+        "contract_spec": spec_meta,
         "sizing": {
             "mode": body.sizing,
             "risk_pct": str(body.risk_pct) if body.sizing == "risk" else None,
-            "min_lot": str(body.min_lot),
+            "min_lot": str(cfg.min_lot),
+            "lot_step": str(cfg.lot_step),
         },
     }
+    if spec_meta["verification"] != "VERIFIED":
+        summary["warnings"].insert(0, "Contract specification UNVERIFIED: money figures depend on unconfirmed broker values.")
     if body.data_source == "DEMO":
         summary["warnings"].insert(0, "Ran on synthetic DEMO candles - results say nothing about real market performance.")
+    summary["skipped_margin"] = result.skipped_margin
     run_id = None
     if body.save:
         cfg_json = body.model_dump(mode="json", exclude={"csv", "definition"}) | {"definition": defn.model_dump(mode="json")}
@@ -165,7 +219,7 @@ def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) ->
         out = walk_forward(
             defn.model_dump(mode="json"),
             candles,
-            _config(body),
+            _config(body, db)[0],
             {k: list(v) for k, v in body.grid.items()},
             body.objective,
             body.min_trades,

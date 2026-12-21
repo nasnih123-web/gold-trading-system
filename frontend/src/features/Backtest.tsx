@@ -5,7 +5,7 @@ import { Badge, Button, Card, DataTable, Field, Notice, PageHeader, Segmented, S
 import { EChart, baseAxis } from "@/design-system/chart";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
-import { apiGet, apiPost, type BacktestResult, type Stats, type StrategyRow, type WalkForwardResult } from "@/services/api";
+import { apiGet, apiPost, type BacktestResult, type Stats, type ContractSpecRow, type StrategyRow, type WalkForwardResult } from "@/services/api";
 
 const TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"] as const;
 const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
@@ -25,6 +25,8 @@ export default function Backtest() {
   const [capital, setCapital] = useState("100");
   const [lots, setLots] = useState("0.01");
   const [contract, setContract] = useState("");
+  const [useSaved, setUseSaved] = useState(false);
+  const [saved, setSaved] = useState<ContractSpecRow | null>(null);
   const [spread, setSpread] = useState("0.30");
   const [slip, setSlip] = useState("0.05");
   const [comm, setComm] = useState("0");
@@ -57,15 +59,22 @@ export default function Backtest() {
     apiGet<StrategyRow[]>("/strategies").then((s) => { setStrategies(s); setSid((x) => x || s[0]?.version_id || ""); }).catch(() => setStrategies([]));
   }, [be.status]);
 
+  useEffect(() => {
+    if (!useSaved || be.status !== "up") { setSaved(null); return; }
+    apiGet<ContractSpecRow>(`/instruments/${symbol}/spec`).then(setSaved).catch(() => setSaved(null));
+  }, [useSaved, symbol, be.status]);
+  const savedMissing = saved ? [...(saved.contract_size ? [] : ["contract_size"]), ...saved.missing_for_sizing] : ["all"];
   const blocker = be.status !== "up" ? L("Backend is not reachable.", "Backend در دسترس نیست.")
+    : useSaved && savedMissing.length ? L(`Saved spec for ${symbol} is incomplete (Risk Management page).`, `مشخصات ذخیره‌شده ${symbol} ناقص است (صفحه مدیریت ریسک).`)
     : !sid ? L("Choose a strategy.", "یک استراتژی انتخاب کنید.")
-    : !(Number(contract) > 0) ? L("Enter the contract size from your broker's symbol specification.", "اندازه قرارداد را از مشخصات نماد بروکر وارد کنید.")
+    : !useSaved && !(Number(contract) > 0) ? L("Enter the contract size from your broker's symbol specification.", "اندازه قرارداد را از مشخصات نماد بروکر وارد کنید.")
     : source === "CSV" && !csv ? L("Choose a CSV file.", "فایل CSV را انتخاب کنید.") : undefined;
 
-  const sizingBody = sizing === "risk" ? { sizing, risk_pct: riskPct, min_lot: minLot, lot_step: lotStep } : { sizing };
+  const sizingBody = sizing === "risk" ? { sizing, risk_pct: riskPct, ...(useSaved ? {} : { min_lot: minLot, lot_step: lotStep }) } : { sizing };
+  const specBody = useSaved ? { use_saved_spec: true } : { contract_size: contract, spread, commission_per_lot: comm };
   const baseBody = () => ({
     strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
-    initial_capital: capital, volume_lots: lots, contract_size: contract, spread, slippage: slip, commission_per_lot: comm, ...sizingBody,
+    initial_capital: capital, volume_lots: lots, slippage: slip, ...specBody, ...sizingBody,
   });
   const parsedGrid: Record<string, number[]> = {};
   for (const [k, v] of Object.entries(grid)) {
@@ -83,7 +92,7 @@ export default function Backtest() {
     try {
       const r = await apiPost<BacktestResult>("/backtests", {
         strategy_version_id: sid, symbol, timeframe: tf, data_source: source, bars: Number(bars), csv: source === "CSV" ? csv?.text : undefined,
-        initial_capital: capital, volume_lots: lots, contract_size: contract, spread, slippage: slip, commission_per_lot: comm,
+        initial_capital: capital, volume_lots: lots, slippage: slip, ...specBody,
         oos_fraction: Number(oos) / 100, monte_carlo_runs: 1000, ...sizingBody,
       }, 120000);
       setRes(r); setTab("summary");
@@ -125,17 +134,20 @@ export default function Backtest() {
               <Field label={L("Out-of-sample %", "٪ خارج نمونه")}>{(id) => <input id={id} className={`${inputCls} num`} value={oos} onChange={(e) => setOos(e.target.value)} />}</Field>
               <Field label={L("Starting capital ($)", "سرمایه اولیه ($)")}>{(id) => <input id={id} className={`${inputCls} num`} value={capital} onChange={(e) => setCapital(e.target.value)} />}</Field>
               <Field label={L("Volume (lots)", "حجم (لات)")}>{(id) => <input id={id} className={`${inputCls} num`} value={lots} onChange={(e) => setLots(e.target.value)} />}</Field>
-              <Field label={L("Contract size (units/lot)", "اندازه قرارداد (واحد/لات)")}>{(id) => <input id={id} className={`${inputCls} num`} placeholder={L("from broker", "از بروکر")} value={contract} onChange={(e) => setContract(e.target.value)} />}</Field>
-              <Field label={L("Spread (price)", "اسپرد (قیمت)")}>{(id) => <input id={id} className={`${inputCls} num`} value={spread} onChange={(e) => setSpread(e.target.value)} />}</Field>
+              {!useSaved && <Field label={L("Contract size (units/lot)", "اندازه قرارداد (واحد/لات)")}>{(id) => <input id={id} className={`${inputCls} num`} placeholder={L("from broker", "از بروکر")} value={contract} onChange={(e) => setContract(e.target.value)} />}</Field>}
+              {!useSaved && <Field label={L("Spread (price)", "اسپرد (قیمت)")}>{(id) => <input id={id} className={`${inputCls} num`} value={spread} onChange={(e) => setSpread(e.target.value)} />}</Field>}
               <Field label={L("Slippage (price)", "لغزش (قیمت)")}>{(id) => <input id={id} className={`${inputCls} num`} value={slip} onChange={(e) => setSlip(e.target.value)} />}</Field>
-              <Field label={L("Commission / lot / side", "کمیسیون هر لات هر طرف")}>{(id) => <input id={id} className={`${inputCls} num`} value={comm} onChange={(e) => setComm(e.target.value)} />}</Field>
+              {!useSaved && <Field label={L("Commission / lot / side", "کمیسیون هر لات هر طرف")}>{(id) => <input id={id} className={`${inputCls} num`} value={comm} onChange={(e) => setComm(e.target.value)} />}</Field>}
             </div>
+            <label className="flex items-center gap-2 text-[12.5px] text-fg-2"><input type="checkbox" checked={useSaved} onChange={(e) => setUseSaved(e.target.checked)} />{L(`Use my saved contract specification for ${symbol}`, `استفاده از مشخصات قرارداد ذخیره‌شده ${symbol}`)}</label>
+            {useSaved && saved && <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-3"><Badge tone={saved.verification === "VERIFIED" ? "pos" : "warn"}>{saved.verification}</Badge>
+              <span dir="ltr" className="num">contract {saved.contract_size ?? "—"} · tick {saved.tick_size ?? "—"}/{saved.tick_value ?? "—"} · min {saved.min_volume ?? "—"} · step {saved.volume_step ?? "—"} · 1:{saved.leverage ?? "—"}</span></div>}
             <Segmented label={L("Position sizing", "تعیین حجم")} value={sizing} onChange={setSizing} options={[{ value: "fixed", label: L("Fixed lots", "لات ثابت") }, { value: "risk", label: L("% risk per trade", "٪ ریسک هر معامله") }]} />
             {sizing === "risk" && (
-              <div className="grid grid-cols-3 gap-3">
+              <div className={`grid gap-3 ${useSaved ? "grid-cols-1" : "grid-cols-3"}`}>
                 <Field label={L("Risk %", "٪ ریسک")}>{(id) => <input id={id} className={`${inputCls} num`} value={riskPct} onChange={(e) => setRiskPct(e.target.value)} />}</Field>
-                <Field label={L("Min lot", "حداقل لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={minLot} onChange={(e) => setMinLot(e.target.value)} />}</Field>
-                <Field label={L("Lot step", "گام لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={lotStep} onChange={(e) => setLotStep(e.target.value)} />}</Field>
+                {!useSaved && <Field label={L("Min lot", "حداقل لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={minLot} onChange={(e) => setMinLot(e.target.value)} />}</Field>}
+                {!useSaved && <Field label={L("Lot step", "گام لات")}>{(id) => <input id={id} className={`${inputCls} num`} value={lotStep} onChange={(e) => setLotStep(e.target.value)} />}</Field>}
               </div>
             )}
             <p className="text-[11.5px] text-fg-3">{L("Contract size is never assumed. In MT5: Market Watch → right-click symbol → Specification.", "اندازه قرارداد هرگز فرض نمی‌شود. در MT5: Market Watch ← راست‌کلیک روی نماد ← Specification.")}</p>
@@ -144,7 +156,7 @@ export default function Backtest() {
           </div>
         </Card>
         <div className="grid min-w-0 content-start gap-3">
-          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="teal">CSV · {csv?.name}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
+          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="teal">CSV · {csv?.name}</Badge>}{res.contract_spec && <Badge tone={res.contract_spec.verification === "VERIFIED" ? "pos" : "warn"}>{L("Contract spec", "مشخصات قرارداد")}: {res.contract_spec.verification}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
           {res?.warnings.map((w) => <Notice key={w} tone="warn"><span dir="auto">{w}</span></Notice>)}
           {!res && <Notice tone="gold">{L("Overfitting guard: results are reported with sample size, in/out-of-sample split and Monte Carlo drawdown. A high win rate alone is never treated as success.", "محافظ Overfitting: نتایج با حجم نمونه، تفکیک داخل/خارج نمونه و افت سرمایه مونت‌کارلو گزارش می‌شوند. نرخ برد بالا به‌تنهایی موفقیت نیست.")}</Notice>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">

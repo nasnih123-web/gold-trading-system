@@ -21,6 +21,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from math import isnan
 
 from app.modules.analytics import metrics as M
+from app.modules.instruments.contract import Spec, size_position
 from app.modules.strategies.rules import StrategyDefinition, compute_series, eval_group
 
 D = Decimal
@@ -54,6 +55,29 @@ class BacktestConfig:
     min_lot: Decimal = Decimal("0.01")
     lot_step: Decimal = Decimal("0.01")
     max_lot: Decimal = Decimal("100")
+    # Optional broker contract details. When tick_size and tick_value are given, P&L uses tick_value/tick_size per
+    # 1.0 lot (account currency); otherwise contract_size per price unit. Leverage / margin_rate enable a margin check.
+    tick_size: Decimal | None = None
+    tick_value: Decimal | None = None
+    leverage: Decimal | None = None
+    margin_rate: Decimal | None = None
+    spec_verified: bool = False
+
+    def spec(self) -> Spec:
+        ts, tv = (self.tick_size, self.tick_value) if self.tick_size and self.tick_value else (D(1), self.contract_size)
+        return Spec(
+            contract_size=self.contract_size,
+            tick_size=ts,
+            tick_value=tv,
+            min_volume=self.min_lot,
+            volume_step=self.lot_step,
+            max_volume=self.max_lot,
+            leverage=self.leverage,
+            margin_rate=self.margin_rate,
+            spread=self.spread,
+            commission_per_lot_side=self.commission_per_lot,
+            verified=self.spec_verified,
+        )
 
 
 @dataclass
@@ -80,6 +104,7 @@ class BacktestResult:
     equity: list[tuple[datetime, Decimal]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     skipped_too_small: int = 0
+    skipped_margin: int = 0
 
 
 def _q(x: float | Decimal) -> Decimal:
@@ -102,6 +127,8 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
     oos_start = int(n * (1 - cfg.oos_fraction)) if 0 < cfg.oos_fraction < 1 else n
     half_spread = cfg.spread / 2
     cash = cfg.initial_capital
+    spec = cfg.spec()
+    vpu = spec.value_per_price_unit()
     pos: dict | None = None
     pending: str | None = None  # direction to open at next bar's open
     pending_exit = False
@@ -113,7 +140,7 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         sign = 1 if pos["dir"] == "BUY" else -1
         lots = pos["lots"]
         comm = cfg.commission_per_lot * lots * 2
-        pnl = (price - pos["entry"]) * sign * lots * cfg.contract_size - comm
+        pnl = (price - pos["entry"]) * sign * lots * vpu - comm
         cash += pnl
         res.trades.append(
             Trade(
@@ -165,15 +192,21 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                         else (entry * _q(tv.value) / 100 if tv.type == "percent" else _q(tv.value))
                     )
                     tp = entry + tdist if buy else entry - tdist
+                lots: Decimal | None
                 if cfg.sizing == "risk":
-                    budget = max(cash, D(0)) * cfg.risk_pct / 100
-                    raw = budget / (dist * cfg.contract_size) if dist > 0 else D(0)
-                    lots = min((raw / cfg.lot_step).to_integral_value(rounding="ROUND_FLOOR") * cfg.lot_step, cfg.max_lot)
+                    ps = size_position(spec, max(cash, D(0)), entry, sl, cfg.risk_pct) if cash > 0 else None
+                    lots = ps.volume if ps else None
+                    if ps and ps.status == "INSUFFICIENT_MARGIN":
+                        res.skipped_margin += 1
+                    elif lots is None:
+                        res.skipped_too_small += 1
                 else:
                     lots = cfg.volume_lots
-                if lots < cfg.min_lot or lots <= 0:
-                    res.skipped_too_small += 1
-                else:
+                    m = spec.margin(lots, entry)
+                    if m is not None and m > cash:
+                        res.skipped_margin += 1
+                        lots = None
+                if lots is not None:
                     pos = {"dir": pending, "i": i, "entry": entry, "sl": sl, "tp": tp, "lots": lots}
                 pending = None
         # 2) intrabar stop / target
@@ -212,7 +245,7 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         mtm = cash
         if pos is not None:
             sign = 1 if pos["dir"] == "BUY" else -1
-            mtm += (_q(bar.c) - pos["entry"]) * sign * pos["lots"] * cfg.contract_size
+            mtm += (_q(bar.c) - pos["entry"]) * sign * pos["lots"] * vpu
         res.equity.append((bar.t, mtm.quantize(CENT)))
     if pos is not None:
         last = candles[-1]
@@ -224,6 +257,8 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
             f"{res.skipped_too_small} signals skipped: the risk-based size was below the minimum lot "
             f"({cfg.min_lot}). Capital is too small for this stop distance at {cfg.risk_pct}% risk."
         )
+    if res.skipped_margin:
+        res.warnings.append(f"{res.skipped_margin} signals skipped: required margin exceeded equity (leverage/margin rate).")
     if blown_at is not None:
         res.warnings.append(
             f"Account equity reached zero on {blown_at.isoformat()}: trading stopped. "

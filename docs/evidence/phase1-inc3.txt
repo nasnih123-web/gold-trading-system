@@ -1,0 +1,37 @@
+# Increment 3 evidence — generated 2026-12-21 19:18:04 UTC
+
+$ python -m pytest -q
+54 passed, 1 warning in 1.23s
+$ ruff check app tests
+All checks passed!
+$ mypy app
+Success: no issues found in 60 source files
+
+$ alembic (PostgreSQL 17, local)
+$ alembic upgrade head
+$ alembic downgrade 0002_backtest_runs
+after downgrade: 0
+$ alembic upgrade head
+alembic_version, audit_logs, backtest_runs, contract_specs, instruments, market_ticks, orders, risk_configurations, strategies, strategy_versions, trading_accounts, trading_signals, users
+alembic_version=0003_contract_specs
+fk_contract_specs_user_id_users
+pk_contract_specs
+uq_contract_specs_user_symbol
+$ alembic check
+No new upgrade operations detected.
+
+$ tsc --noEmit && eslint src tests
+clean
+$ vitest run
+ Test Files  4 passed (4)
+      Tests  50 passed (50)
+$ vite build
+✓ built in 1.81s
+
+$ E2E scripts/e2e-phase1c.mjs (Playwright Chromium, live backend + PostgreSQL, DB reset before each run)
+en: {"beforeSpec":1,"okVolume":1,"unverifiedBadge":5,"belowMin":1,"verified":5,"specBadge":1,"versionToast":1,"mainOverflow":0,"errors":[]}
+fa: {"beforeSpec":1,"okVolume":1,"unverifiedBadge":3,"belowMin":1,"verified":1,"specBadge":1,"versionToast":1,"mainOverflow":0,"errors":[]}
+(unverifiedBadge/verified are substring counts; specBadge and versionToast are exact-text checks)
+
+$ cargo test (src-tauri)
+NOT RUN: Rust toolchain absent after sandbox reset
