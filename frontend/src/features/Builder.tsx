@@ -18,15 +18,15 @@ const color = (k: Node["kind"]) => PALETTE.find((p) => p.kind === k)!.color;
 function Visual() {
   const { L } = useI18n();
   const [nodes, setNodes] = useState<Node[]>([
-    { id: "n1", kind: "timeframe", label: "H4 trend = up", x: 30, y: 40 }, { id: "n2", kind: "price", label: "Close breaks Asian high", x: 30, y: 150 },
-    { id: "n3", kind: "logic", label: "AND", x: 300, y: 95 }, { id: "n4", kind: "entry", label: "Enter LONG", x: 470, y: 60 }, { id: "n5", kind: "risk", label: "SL = swing low · risk ≤ policy", x: 470, y: 150 },
+    { id: "n1", kind: "timeframe", label: "H4 trend = up", x: 20, y: 40 }, { id: "n2", kind: "price", label: "Close breaks Asian high", x: 20, y: 150 },
+    { id: "n3", kind: "logic", label: "AND", x: 230, y: 95 }, { id: "n4", kind: "entry", label: "Enter LONG", x: 430, y: 40 }, { id: "n5", kind: "risk", label: "SL = swing low · risk ≤ policy", x: 430, y: 150 },
   ]);
   const [edges, setEdges] = useState<Edge[]>([{ from: "n1", to: "n3" }, { from: "n2", to: "n3" }, { from: "n3", to: "n4" }, { from: "n3", to: "n5" }]);
   const [link, setLink] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const W = 190, H = 44;
+  const W = 175, H = 44;
   const add = (p: (typeof PALETTE)[number]) => setNodes((n) => [...n, { id: `n${Date.now()}`, kind: p.kind, label: p.label, x: 40 + (n.length % 4) * 40, y: 230 + (n.length % 3) * 20 }]);
   const issues = useMemo(() => {
     const out: string[] = [];

@@ -102,8 +102,8 @@ function Topbar({ onOpenPalette, onOpenDrawer, mobile }: { onOpenPalette: () => 
     <Glass as="header" radius={20} className="flex h-[60px] items-center gap-2 px-3">
       {mobile && <Button variant="ghost" size="sm" aria-label={L("Open menu", "باز کردن منو")} onClick={onOpenDrawer}><MenuIcon size={18} /></Button>}
       {mobile && <Logo compact />}
-      <button type="button" onClick={onOpenPalette} className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[11px] border border-[var(--glass-border)] bg-surface/40 px-3 text-[13px] text-fg-3 hover:text-fg-2 md:max-w-[380px]" aria-label={L("Open command palette", "باز کردن جست‌وجوی سراسری")}>
-        <Search size={15} /><span className="truncate">{t("search")}</span>
+      <button type="button" onClick={onOpenPalette} className="flex h-9 min-w-[36px] flex-1 items-center gap-2 rounded-[11px] border border-[var(--glass-border)] bg-surface/40 px-3 text-[13px] text-fg-3 hover:text-fg-2 md:max-w-[380px]" aria-label={L("Open command palette", "باز کردن جست‌وجوی سراسری")}>
+        <Search size={15} className="shrink-0" /><span className="hidden truncate sm:inline">{t("search")}</span>
         <kbd className="num ms-auto hidden rounded-md border border-line px-1.5 text-[10.5px] sm:inline-flex items-center gap-0.5"><Command size={10} />K</kbd>
       </button>
       <div className="ms-auto flex items-center gap-1.5">

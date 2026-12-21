@@ -121,9 +121,9 @@ export default function ChartPage() {
               </button>); })}
           </Card>
         )}
-        <div className="panel relative min-h-[520px] overflow-hidden">
+        <div dir="ltr" className="panel relative min-h-[520px] overflow-hidden">
           <div className="absolute start-2 top-12 z-10"><ChartToolbar onTool={onTool} /></div>
-          <div className="pointer-events-none absolute end-20 top-2 z-10 rounded-md bg-[var(--warn-soft)] px-2 py-0.5 text-[11px] font-bold text-warn">DEMO DATA</div>
+          <div className="pointer-events-none absolute end-20 top-3 z-10 rounded-md bg-[var(--warn-soft)] px-2 py-0.5 text-[11px] font-bold text-warn">DEMO DATA</div>
           {multi ? (
             <div className="grid h-full grid-cols-1 md:grid-cols-2">
               {(["M15", "H1", "H4", "D1"] as const).map((x) => (

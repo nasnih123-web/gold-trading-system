@@ -1,0 +1,76 @@
+mod backend;
+
+use backend::{Backend, BackendConfig};
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Manager, RunEvent, State};
+
+/// The only IPC surface exposed to the WebView. There is deliberately no command that touches orders.
+#[tauri::command]
+fn backend_config(state: State<'_, Arc<Backend>>) -> BackendConfig {
+    state.config.clone()
+}
+
+#[tauri::command]
+fn app_info() -> serde_json::Value {
+    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "phase": 0, "trading": "locked" })
+}
+
+pub fn run() {
+    let backend = Arc::new(Backend::new());
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .manage(backend.clone())
+        .invoke_handler(tauri::generate_handler![backend_config, app_info])
+        .setup(move |app| {
+            // Tray: show / quit. Quit performs a clean shutdown (backend child is killed).
+            let show = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .tooltip("Gold Trading System (Phase 0)")
+                .menu(&menu)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "show" => { if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); } }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+
+            // Start & supervise the backend off the UI thread. The UI shows "Backend: down" until ready
+            // (fail closed) and keeps working with DEMO data in the meantime.
+            let be = backend.clone();
+            let res = app.path().resource_dir().ok();
+            std::thread::spawn(move || {
+                let mut attempts = 0u32;
+                loop {
+                    if be.exited() {
+                        if attempts >= 5 { log::error!("backend failed 5 times; giving up"); break; }
+                        attempts += 1;
+                        if let Err(e) = be.spawn(res.clone()) { log::error!("{e}"); }
+                        if be.wait_ready(Duration::from_secs(20)) { attempts = 0; }
+                    }
+                    std::thread::sleep(Duration::from_secs(2u64.pow(attempts.min(4))));
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(move |_app, event| {
+        if let RunEvent::Exit = event {
+            backend.stop();
+        }
+    });
+}
