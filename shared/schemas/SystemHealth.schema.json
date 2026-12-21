@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "ComponentHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "name",
+        "status"
+      ],
+      "title": "ComponentHealth",
+      "type": "object"
+    },
+    "TradingLock": {
+      "additionalProperties": false,
+      "properties": {
+        "locked": {
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "locked",
+        "reasons"
+      ],
+      "title": "TradingLock",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "phase": {
+      "title": "Phase",
+      "type": "integer"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "server_time_utc": {
+      "format": "date-time",
+      "title": "Server Time Utc",
+      "type": "string"
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/ComponentHealth"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "trading": {
+      "$ref": "#/$defs/TradingLock"
+    }
+  },
+  "required": [
+    "phase",
+    "version",
+    "server_time_utc",
+    "components",
+    "trading"
+  ],
+  "title": "SystemHealth",
+  "type": "object"
+}

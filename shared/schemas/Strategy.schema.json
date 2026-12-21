@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "ExecutionMode": {
+      "enum": [
+        "ANALYSIS_ONLY",
+        "SIGNAL",
+        "MANUAL",
+        "CONFIRM",
+        "AUTOMATIC"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "ValidationStatus": {
+      "enum": [
+        "UNVALIDATED",
+        "VALID",
+        "INVALID"
+      ],
+      "title": "ValidationStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "source_type": {
+      "title": "Source Type",
+      "type": "string"
+    },
+    "instrument": {
+      "title": "Instrument",
+      "type": "string"
+    },
+    "timeframe": {
+      "title": "Timeframe",
+      "type": "string"
+    },
+    "entry_rules": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Entry Rules",
+      "type": "array"
+    },
+    "exit_rules": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Exit Rules",
+      "type": "array"
+    },
+    "stop_loss": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stop Loss"
+    },
+    "take_profit": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Take Profit"
+    },
+    "parameters": {
+      "additionalProperties": true,
+      "title": "Parameters",
+      "type": "object"
+    },
+    "validation_status": {
+      "$ref": "#/$defs/ValidationStatus",
+      "default": "UNVALIDATED"
+    },
+    "execution_mode": {
+      "$ref": "#/$defs/ExecutionMode",
+      "default": "ANALYSIS_ONLY"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "source_type",
+    "instrument",
+    "timeframe"
+  ],
+  "title": "Strategy",
+  "type": "object"
+}
