@@ -73,7 +73,7 @@ Gate order on a new order: account lock → emergency stop → idempotency → d
 | frontend typecheck / lint | PASS | `evidence/inc01/inc01_fe_typecheck.txt`, `inc01_fe_lint.txt` |
 | vitest | **54 passed** (5 files) | `evidence/inc01/inc01_fe_vitest.txt` |
 | vite build | PASS | `evidence/inc01/inc01_fe_build.txt` |
-| CI (GitHub Actions, `workflow_dispatch` on this branch) | see §6 | — |
+| CI (GitHub Actions, `workflow_dispatch` on this branch) | **success** — run 50993132053 (§6) | `evidence/inc01/CI_RUNS.md` |
 
 Baseline → now: backend 232 → 253 passed (+21 SQLite) and 13 → 27 on PostgreSQL (+14); frontend 52 → 54. No test was removed or weakened.
 
@@ -87,7 +87,7 @@ Baseline → now: backend 232 → 253 passed (+21 SQLite) and 13 → 27 on Postg
 
 ## 6. CI
 
-Recorded in the commit that adds this report's CI section; see `docs/reports/evidence/inc01/CI_RUNS.md`.
+All green on the final Increment 1 code: run [50993132053](https://github.com/nasnih123-web/gold-trading-system/actions/runs/50993132053) at `19c0277` — backend (SQLite 253 passed / 27 skipped, PostgreSQL 17: 27 passed), frontend (vitest 54, build, Playwright with live backend), windows (pytest 253, vitest 54, cargo test, NSIS/MSI build, installed-app WebView2 smoke): **CI-VERIFIED**. Details: `docs/reports/evidence/inc01/CI_RUNS.md`.
 
 ## 7. Evidence hashes
 
