@@ -13,6 +13,8 @@ from app.api.routes import (
     ai,
     auth,
     backtests,
+    builder,
+    chart,
     datasets,
     execution,
     health,
@@ -74,7 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.private, prefix="/api/v1")
     for r in (market.router, trading.router, strategies.router, backtests.router, instruments.router, instruments.fx_router,
               datasets.router, execution.router, settings.router, ai.router, notifications.router, notifications.audit_router,
-              news.router):
+              news.router, chart.router, builder.router):
         app.include_router(r, prefix="/api/v1", dependencies=auth_dep)
     if cfg.serve_ui and cfg.ui_dist and Path(cfg.ui_dist, "index.html").exists():
         # Web panel mode: the same React build the desktop app uses, served by the API process (same origin).

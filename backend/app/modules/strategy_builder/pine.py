@@ -7,6 +7,11 @@ Supported (everything else is reported line by line as unsupported, never silent
 * `strategy.close("id", when=cond)` / `if cond` + `strategy.close(...)` -> exit rules
 * `strategy.exit(..., stop=..., limit=...)` is NOT translated (price-level exits need context); a default stop is
   required and reported.
+* (1.1) numeric inputs: `len = input.int(14, "Length")` / `input.float(...)` / `input(...)` are resolved to their
+  default value and may be used as indicator lengths or comparison constants
+* (1.1) explicit diagnostics for constructs that are NOT translated: request.security (other symbol / timeframe),
+  history references (`close[1]`), `>=` / `<=` / `==` / `!=`, loops, user functions (`=>`), `var` / `varip` state,
+  strategy.order, arrays / matrices / tables, plot calls (ignored)
 There is no guarantee that any given script converts; the result is a DRAFT the owner must review and validate.
 """
 
@@ -19,8 +24,20 @@ from pydantic import ValidationError
 
 from app.modules.strategies.rules import StrategyDefinition
 
-IND = re.compile(r"^(\w+)\s*=\s*ta\.(ema|sma|rsi|highest|lowest)\(\s*(open|high|low|close)\s*,\s*(\d+)\s*\)\s*$")
-ATR = re.compile(r"^(\w+)\s*=\s*ta\.atr\(\s*(\d+)\s*\)\s*$")
+CONVERTER_VERSION = "pine-converter/1.1.0"
+IND = re.compile(r"^(\w+)\s*=\s*ta\.(ema|sma|rsi|highest|lowest)\(\s*(open|high|low|close)\s*,\s*(\w+)\s*\)\s*$")
+ATR = re.compile(r"^(\w+)\s*=\s*ta\.atr\(\s*(\w+)\s*\)\s*$")
+INPUT = re.compile(r"^(\w+)\s*=\s*input(?:\.int|\.float)?\(\s*(?:defval\s*=\s*)?(-?\d+(?:\.\d+)?)\s*(?:,[^)]*)?\)\s*$")
+EXPLAIN: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"request\.security"), "request.security (another symbol / timeframe) is not supported"),
+    (re.compile(r"^\s*(for|while)\b"), "loops are not supported"),
+    (re.compile(r"=>"), "user-defined functions are not supported"),
+    (re.compile(r"^\s*(var|varip)\b"), "var / varip state is not supported"),
+    (re.compile(r"strategy\.order\("), "strategy.order is not supported (use strategy.entry)"),
+    (re.compile(r"\b(array|matrix|table|map)\."), "arrays / matrices / tables / maps are not supported"),
+    (re.compile(r"^\s*(plot|plotshape|plotchar|bgcolor|hline|fill|alertcondition|label\.|line\.|box\.)"),
+     "drawing / plotting call ignored (no effect on rules)"),
+]
 COND_VAR = re.compile(r"^(\w+)\s*=\s*(.+)$")
 ENTRY = re.compile(r'strategy\.entry\(\s*"[^"]*"\s*,\s*strategy\.(long|short)\s*(?:,\s*when\s*=\s*(.+))?\)\s*$')
 CLOSE = re.compile(r'strategy\.close\(\s*"[^"]*"\s*(?:,\s*when\s*=\s*(.+))?\)\s*$')
@@ -51,6 +68,14 @@ class Converter:
         self.groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self.unsupported: list[dict[str, Any]] = []
         self.notes: list[str] = []
+        self.inputs: dict[str, float] = {}
+
+    def length(self, tok: str) -> int:
+        if tok.isdigit():
+            return int(tok)
+        if tok in self.inputs and float(self.inputs[tok]).is_integer() and self.inputs[tok] >= 1:
+            return int(self.inputs[tok])
+        raise ValueError(f"length '{tok}' is not a number or a numeric input")
 
     def operand(self, tok: str) -> str | float:
         tok = tok.strip()
@@ -60,6 +85,8 @@ class Converter:
             pass
         if tok in SOURCES or tok in self.indicators:
             return tok
+        if tok in self.inputs:
+            return float(self.inputs[tok])
         raise ValueError(f"unknown operand '{tok}'")
 
     def condition(self, expr: str) -> dict[str, list[dict[str, Any]]]:
@@ -75,6 +102,12 @@ class Converter:
             part = unwrap(part)
             if part in self.conds:
                 part = unwrap(self.conds[part])
+            if "[" in part:
+                raise ValueError(f"history reference in '{part}' is not supported")
+            if re.search(r">=|<=|==|!=", part):
+                raise ValueError(f"'{part}': only > and < comparisons map to the rule DSL")
+            if part.startswith("not "):
+                raise ValueError(f"'{part}': negation is not supported")
             m = CROSS.match(part)
             if m:
                 op = "cross_above" if m.group(1) == "crossover" else "cross_below"
@@ -97,14 +130,19 @@ class Converter:
                 continue
             indented = line[:1] in (" ", "\t")
             try:
+                for rx, why in EXPLAIN:
+                    if rx.search(st):
+                        raise ValueError(why)
                 if pending_if and indented:
                     self._action(st, pending_if[1], pending_if[0])
                     continue
                 pending_if = None
-                if m := IND.match(st):
-                    self.indicators[m.group(1)] = {"type": m.group(2), "period": int(m.group(4)), "source": m.group(3)}
+                if m := INPUT.match(st):
+                    self.inputs[m.group(1)] = float(m.group(2))
+                elif m := IND.match(st):
+                    self.indicators[m.group(1)] = {"type": m.group(2), "period": self.length(m.group(4)), "source": m.group(3)}
                 elif m := ATR.match(st):
-                    self.indicators[m.group(1)] = {"type": "atr", "period": int(m.group(2))}
+                    self.indicators[m.group(1)] = {"type": "atr", "period": self.length(m.group(2))}
                 elif m := IF.match(st):
                     pending_if = (no, m.group(1))
                 elif st.startswith(("strategy.entry", "strategy.close")):
@@ -126,8 +164,10 @@ class Converter:
             StrategyDefinition.model_validate(defn)
         except ValidationError as exc:
             errors = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+        code_lines = sum(1 for ln in lines if ln.split("//", 1)[0].strip())
         return {"definition": defn, "valid": not errors, "errors": errors, "unsupported": self.unsupported, "notes": self.notes,
-                "status": "DRAFT", "executed": False}
+                "status": "DRAFT", "executed": False, "converter_version": CONVERTER_VERSION, "inputs": self.inputs,
+                "coverage": {"code_lines": code_lines, "unsupported_lines": len({u["line"] for u in self.unsupported})}}
 
     def _action(self, st: str, cond: str | None, no: int) -> None:
         if m := ENTRY.match(st):
@@ -151,5 +191,5 @@ class Converter:
 def convert_pine(source: str) -> dict[str, Any]:
     if len(source) > 200_000:
         return {"valid": False, "errors": ["script too large"], "unsupported": [], "notes": [], "definition": None,
-                "status": "DRAFT", "executed": False}
+                "status": "DRAFT", "executed": False, "converter_version": CONVERTER_VERSION}
     return Converter().run(source)
