@@ -10,6 +10,7 @@ import { useBackend } from "@/hooks/useBackend";
 import { apiDelete, apiPost, apiPut, type ConnectorRow, type LiveStatus } from "@/services/api";
 import { Mt5HealthPanel, type Mt5Health } from "./Mt5Health";
 import { LiveGateSection } from "./LiveGate";
+import { SessionsSection } from "./SecuritySessions";
 
 const TABS = ["general", "appearance", "language", "desktop", "web", "accounts", "mt5", "data", "ai", "telegram", "risk", "notifications", "security", "privacy", "about"] as const;
 interface AllSettings { mt5: { enabled: boolean; login: string | null; server: string | null; terminal_path: string | null; symbol_map?: Record<string, string>; symbol_suffix?: string | null; stale_after_seconds?: number } | null; telegram: { enabled: boolean; chat_id: string | null; categories: string[] } | null;
@@ -141,11 +142,14 @@ export default function Settings() {
               <Button onClick={() => put("/settings/live-trading", { enabled: false }, L("Live trading OFF", "معامله واقعی خاموش شد"))}>{L("Turn OFF", "خاموش")}</Button>
             </div>
             <LiveGateSection on={on && tab === "security"} />
+            <SessionsSection on={on && tab === "security"} mode={authSt.data?.mode ?? "token"} />
             <Row label={L("Local API token", "توکن API محلی")} hint={L("Generated per launch by the desktop shell", "در هر اجرا توسط پوسته دسکتاپ تولید می‌شود")}><Badge tone="pos">active</Badge></Row>
             <Row label={L("API bind address", "آدرس اتصال API")}><span className="num">127.0.0.1</span></Row>
             <Row label={L("Imported code execution", "اجرای کد وارداتی")}><Badge tone="neg">blocked</Badge></Row>
             <div className="mt-3 text-[13px] font-semibold">{L("Web panel users (local accounts)", "کاربران پنل وب (حساب‌های محلی)")}</div>
-            <ul className="mt-1 grid gap-1 text-[12.5px]">{(users.data ?? []).map((u) => <li key={u.id} className="flex justify-between rounded-lg bg-surface-2 px-3 py-1.5"><span>{u.email}</span><span><Badge>{u.role}</Badge> {u.has_password ? "" : <Badge tone="warn">{L("no password", "بدون رمز")}</Badge>}</span></li>)}</ul>
+            <ul className="mt-1 grid gap-1 text-[12.5px]">{(users.data ?? []).map((u) => <li key={u.id} className="flex justify-between rounded-lg bg-surface-2 px-3 py-1.5"><span>{u.email}</span><span className="flex flex-wrap items-center gap-1"><Badge>{u.role}</Badge> {u.has_password ? "" : <Badge tone="warn">{L("no password", "بدون رمز")}</Badge>}{!u.is_active && <Badge tone="neg">{L("disabled", "غیرفعال")}</Badge>}
+              {u.role !== "owner" && <Button size="sm" variant="ghost" onClick={async () => { try { await apiPut(`/auth/users/${u.id}`, { is_active: !u.is_active }); users.reload(); toast({ kind: "success", title: u.is_active ? L("User disabled; sessions revoked", "کاربر غیرفعال و نشست‌ها لغو شد") : L("User enabled", "کاربر فعال شد") }); } catch (e) { toast({ kind: "warn", title: L("Refused", "رد شد"), body: (e as Error).message }); } }}>{u.is_active ? L("Disable", "غیرفعال") : L("Enable", "فعال")}</Button>}
+              <Button size="sm" variant="ghost" onClick={async () => { try { const r = await apiPost<{ revoked: number }>(`/auth/users/${u.id}/revoke-sessions`, {}); toast({ kind: "success", title: L(`${r.revoked} session(s) revoked`, `${r.revoked} نشست لغو شد`) }); } catch (e) { toast({ kind: "warn", title: L("Refused", "رد شد"), body: (e as Error).message }); } }}>{L("Revoke sessions", "لغو نشست‌ها")}</Button></span></li>)}</ul>
             <div className="mt-2 grid gap-2 sm:grid-cols-4">
               <input aria-label="email" placeholder="email" dir="ltr" className={inputCls} value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
               <input aria-label="name" placeholder={L("name", "نام")} className={inputCls} value={nu.display_name} onChange={(e) => setNu({ ...nu, display_name: e.target.value })} />

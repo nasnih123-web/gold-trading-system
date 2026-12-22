@@ -6,6 +6,7 @@ import { GlassRoot } from "@/design-system/glass";
 import { Toaster } from "@/design-system/toast";
 import { StateView } from "@/design-system/ui";
 import { Shell } from "@/layouts/Shell";
+import { SignInGate } from "@/features/SignIn";
 import { BackendProvider } from "@/hooks/useBackend";
 import Onboarding from "@/features/Onboarding";
 
@@ -34,6 +35,7 @@ function Inner() {
   return (
     <GlassRoot backdrop={<Backdrop />}>
       <HashRouter>
+        <SignInGate>
         <Shell>
           <Suspense fallback={<StateView kind="loading" />}>
             <Routes>
@@ -47,6 +49,7 @@ function Inner() {
             </Routes>
           </Suspense>
         </Shell>
+        </SignInGate>
       </HashRouter>
       {!prefs.onboarded && <Onboarding />}
       <Toaster />
