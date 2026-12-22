@@ -1,84 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import RulesForm from "./RulesForm";
-import { CheckCircle2, Plus, ShieldAlert, Sparkles, Trash2, XCircle } from "lucide-react";
+import FlowCanvas from "./builder/FlowCanvas";
+import { CheckCircle2, ShieldAlert, Sparkles, XCircle } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Badge, Button, Card, Notice, PageHeader, Segmented, Tabs, inputCls } from "@/design-system/ui";
 import { useBackend } from "@/hooks/useBackend";
 import { apiPost } from "@/services/api";
 import { toast } from "@/design-system/toast";
-
-interface Node { id: string; kind: "indicator" | "price" | "timeframe" | "logic" | "entry" | "exit" | "risk"; label: string; x: number; y: number }
-interface Edge { from: string; to: string }
-const PALETTE: { kind: Node["kind"]; label: string; color: string }[] = [
-  { kind: "indicator", label: "EMA(50) > EMA(200)", color: "var(--teal)" }, { kind: "indicator", label: "RSI(14) < 30", color: "var(--teal)" },
-  { kind: "price", label: "Close breaks Asian high", color: "var(--gold)" }, { kind: "price", label: "Price in FVG", color: "var(--gold)" },
-  { kind: "timeframe", label: "H4 trend = up", color: "var(--warn)" }, { kind: "logic", label: "AND", color: "var(--text-2)" }, { kind: "logic", label: "OR", color: "var(--text-2)" },
-  { kind: "entry", label: "Enter LONG", color: "var(--pos)" }, { kind: "exit", label: "Exit at 2R / opposite signal", color: "var(--neg)" },
-  { kind: "risk", label: "SL = swing low · risk ≤ policy", color: "var(--neg)" },
-];
-const color = (k: Node["kind"]) => PALETTE.find((p) => p.kind === k)!.color;
-
-function Visual() {
-  const { L } = useI18n();
-  const [nodes, setNodes] = useState<Node[]>([
-    { id: "n1", kind: "timeframe", label: "H4 trend = up", x: 20, y: 40 }, { id: "n2", kind: "price", label: "Close breaks Asian high", x: 20, y: 150 },
-    { id: "n3", kind: "logic", label: "AND", x: 230, y: 95 }, { id: "n4", kind: "entry", label: "Enter LONG", x: 430, y: 40 }, { id: "n5", kind: "risk", label: "SL = swing low · risk ≤ policy", x: 430, y: 150 },
-  ]);
-  const [edges, setEdges] = useState<Edge[]>([{ from: "n1", to: "n3" }, { from: "n2", to: "n3" }, { from: "n3", to: "n4" }, { from: "n3", to: "n5" }]);
-  const [link, setLink] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const W = 175, H = 44;
-  const add = (p: (typeof PALETTE)[number]) => setNodes((n) => [...n, { id: `n${Date.now()}`, kind: p.kind, label: p.label, x: 40 + (n.length % 4) * 40, y: 230 + (n.length % 3) * 20 }]);
-  const issues = useMemo(() => {
-    const out: string[] = [];
-    if (!nodes.some((n) => n.kind === "entry")) out.push(L("Missing an entry rule", "قانون ورود وجود ندارد"));
-    if (!nodes.some((n) => n.kind === "risk")) out.push(L("Missing stop-loss / risk node", "گره حد ضرر/ریسک وجود ندارد"));
-    nodes.filter((n) => !edges.some((e) => e.from === n.id || e.to === n.id)).forEach((n) => out.push(`${L("Unconnected node", "گره بدون اتصال")}: ${n.label}`));
-    return out;
-  }, [nodes, edges, L]);
-  return (
-    <div className="grid gap-3 lg:grid-cols-[230px_1fr_260px]">
-      <Card title={L("Node library", "کتابخانه گره‌ها")} bodyClass="p-2">
-        {PALETTE.map((p) => <button key={p.label} type="button" onClick={() => add(p)} className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[12.5px] hover:bg-surface-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color }} /><span className="truncate">{p.label}</span><Plus size={13} className="ms-auto text-fg-3" /></button>)}
-      </Card>
-      <div ref={box} dir="ltr" className="panel relative h-[460px] overflow-hidden" style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "18px 18px" }}
-        onPointerMove={(e) => { if (!drag.current || !box.current) return; const r = box.current.getBoundingClientRect(); const d = drag.current; setNodes((ns) => ns.map((n) => n.id === d.id ? { ...n, x: Math.max(0, e.clientX - r.left - d.dx), y: Math.max(0, e.clientY - r.top - d.dy) } : n)); }}
-        onPointerUp={() => { drag.current = null; }}>
-        <svg className="pointer-events-none absolute inset-0 h-full w-full">
-          {edges.map((e, i) => { const a = nodes.find((n) => n.id === e.from), b = nodes.find((n) => n.id === e.to); if (!a || !b) return null;
-            const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2;
-            return <path key={i} d={`M${x1},${y1} C${x1 + 60},${y1} ${x2 - 60},${y2} ${x2},${y2}`} stroke="var(--border-strong)" strokeWidth="2" fill="none" />; })}
-        </svg>
-        {nodes.map((n) => (
-          <div key={n.id} role="button" tabIndex={0} aria-label={`Node ${n.label}`} aria-pressed={selected === n.id}
-            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); drag.current = { id: n.id, dx: e.nativeEvent.offsetX, dy: e.nativeEvent.offsetY }; setSelected(n.id); }}
-            onKeyDown={(e) => { if (e.key === "Delete") { setNodes((ns) => ns.filter((x) => x.id !== n.id)); setEdges((es) => es.filter((x) => x.from !== n.id && x.to !== n.id)); } }}
-            className={`absolute flex cursor-grab select-none items-center gap-2 rounded-[12px] border bg-surface-2 px-3 text-[12px] shadow-md active:cursor-grabbing ${selected === n.id ? "border-gold" : "border-line"}`}
-            style={{ left: n.x, top: n.y, width: W, height: H }}>
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color(n.kind) }} />
-            <span className="flex-1 truncate">{n.label}</span>
-            <button type="button" aria-label="Connect" title={L("Click here, then click a target node's input", "اینجا و سپس ورودی گره مقصد را کلیک کنید")} onPointerDown={(e) => e.stopPropagation()} onClick={() => setLink(n.id)}
-              className={`absolute -end-2 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 ${link === n.id ? "border-gold bg-gold" : "border-line-strong bg-surface"}`} />
-            <button type="button" aria-label="Input" onPointerDown={(e) => e.stopPropagation()} onClick={() => { if (link && link !== n.id) { setEdges((es) => [...es, { from: link, to: n.id }]); setLink(null); } }}
-              className="absolute -start-2 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 border-line-strong bg-surface" />
-          </div>
-        ))}
-        <div className="absolute bottom-2 start-2 text-[11px] text-fg-3">{L("Drag to move · ● right then ● left to connect · Delete removes selected", "برای جابه‌جایی بکشید · برای اتصال ابتدا ● راست و سپس ● چپ · Delete حذف")}</div>
-      </div>
-      <Card title={L("Validation", "اعتبارسنجی")}>
-        {issues.length ? <ul className="space-y-1.5">{issues.map((i) => <li key={i} className="flex items-start gap-2 text-[12.5px] text-warn"><XCircle size={14} className="mt-[3px] shrink-0" />{i}</li>)}</ul>
-          : <div className="flex items-center gap-2 text-[13px] text-pos"><CheckCircle2 size={16} />{L("Structure is valid", "ساختار معتبر است")}</div>}
-        <div className="mt-4 grid gap-2">
-          <Button icon={<Trash2 size={14} />} disabled={!selected} onClick={() => { setNodes((ns) => ns.filter((x) => x.id !== selected)); setEdges((es) => es.filter((x) => x.from !== selected && x.to !== selected)); setSelected(null); }}>{L("Delete selected", "حذف انتخاب‌شده")}</Button>
-          <Button variant="primary" onClick={() => toast({ kind: "info", title: L("The flow canvas is a preview", "بوم جریان فقط پیش‌نمایش است"), body: L("Use the Rule Builder tab to save a real, backtestable strategy.", "برای ذخیره استراتژی واقعی و قابل بک‌تست از تب «سازنده قوانین» استفاده کنید.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
-          <Button onClick={() => toast({ kind: "info", title: L("Preview only", "فقط پیش‌نمایش"), body: L("The flow canvas does not compile to rules yet. Use the Rule Builder, then Backtest Lab.", "بوم جریان هنوز به قوانین تبدیل نمی‌شود. از سازنده قوانین و سپس آزمایشگاه بک‌تست استفاده کنید.") })}>{L("Send to Backtest", "ارسال به بک‌تست")}</Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
 
 const SAMPLES: Record<string, string> = {
   pine: `//@version=5\nstrategy("EMA Cross", overlay=true)\nfast = ta.ema(close, 50)\nslow = ta.ema(close, 200)\nif ta.crossover(fast, slow)\n    strategy.entry("L", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close("L")`,
@@ -97,6 +25,26 @@ function validate(lang: string, src: string): { ok: boolean; msgs: string[] } {
   return { ok: msgs.length === 0, msgs };
 }
 
+interface Mql5Finding { severity: string; line: number; code: string; message: string }
+interface Mql5Result { executed: boolean; convertible: boolean; findings: Mql5Finding[]; handlers: { name: string }[]; inputs: { name: string; type: string; default: string }[];
+  suggested_indicators: { type: string; period: number; source: string; line: number }[]; summary: { blocked: boolean; has_trading_calls: boolean } }
+const SEV_TONE: Record<string, "neg" | "warn" | "teal" | undefined> = { BLOCKED: "neg", TRADING: "warn", UNKNOWN: "warn", INFO: undefined };
+
+export function Mql5Report({ r }: { r: Mql5Result }) {
+  const { L } = useI18n();
+  return (
+    <div className="mt-3 grid gap-2 text-[12px]" data-testid="mql5-report">
+      <div className="flex flex-wrap gap-1.5">
+        <Badge tone="neg">{L("not convertible", "غیرقابل تبدیل")}</Badge><Badge>{L("never executed", "هرگز اجرا نمی‌شود")}</Badge>
+        {r.summary.blocked && <Badge tone="neg">{L("contains blocked code", "شامل کد مسدود")}</Badge>}
+        {r.summary.has_trading_calls && <Badge tone="warn">{L("order functions", "توابع سفارش")}</Badge>}
+      </div>
+      <ul dir="ltr" className="grid gap-1">{r.findings.map((f, i) => <li key={i} className={SEV_TONE[f.severity] === "neg" ? "text-neg" : SEV_TONE[f.severity] === "warn" ? "text-warn" : "text-fg-3"}>L{f.line} · <b>{f.severity}</b> {f.message}</li>)}</ul>
+      {r.suggested_indicators.length > 0 && <div dir="ltr" className="text-fg-3">{L("Indicator hints", "راهنمای اندیکاتور")}: {r.suggested_indicators.map((s) => `${s.type}(${s.period}, ${s.source})`).join(", ")}</div>}
+    </div>
+  );
+}
+
 interface PineResult { definition: Record<string, unknown> | null; valid: boolean; errors: string[]; unsupported: { line: number; text: string; reason: string }[]; notes: string[] }
 
 function CodeEditor() {
@@ -109,6 +57,8 @@ function CodeEditor() {
   const be = useBackend();
   const [conv, setConv] = useState<PineResult | null>(null);
   const [name, setName] = useState("Converted from Pine");
+  const [mq, setMq] = useState<Mql5Result | null>(null);
+  const analyzeMql5 = async () => { try { setMq(await apiPost<Mql5Result>("/strategy-builder/mql5/analyze", { source: src })); } catch (e) { toast({ kind: "warn", title: L("Analysis failed", "تحلیل ناموفق"), body: (e as Error).message }); } };
   const convert = async () => { try { setConv(await apiPost<PineResult>("/strategies/convert/pine", { source: src })); } catch (e) { toast({ kind: "warn", title: L("Conversion failed", "تبدیل ناموفق"), body: (e as Error).message }); } };
   const saveConv = async () => {
     if (!conv?.valid) return;
@@ -141,6 +91,10 @@ function CodeEditor() {
             {conv.valid && <><input aria-label={L("Strategy name", "نام استراتژی")} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /><Button size="sm" onClick={saveConv}>{L("Save as strategy", "ذخیره به‌عنوان استراتژی")}</Button></>}
           </div>}
         </Card>}
+        {lang === "mql5" && <Card title={L("MQL5 static analysis", "تحلیل ایستای MQL5")}>
+          <Button variant="primary" disabledReason={be.status !== "up" ? L("Backend offline", "Backend آفلاین") : undefined} onClick={analyzeMql5}>{L("Analyse", "تحلیل")}</Button>
+          {mq && <Mql5Report r={mq} />}
+        </Card>}
         <Card title={L("Version comparison", "مقایسه نسخه")} actions={<Button size="sm" variant="ghost" onClick={() => setCompare((c) => !c)}>{compare ? L("Hide", "پنهان") : L("Show", "نمایش")}</Button>}>
           {compare ? <pre dir="ltr" className="max-h-48 overflow-auto text-[11.5px]">{diff.map((d, i) => <div key={i} className={d.changed ? "bg-[var(--warn-soft)] text-warn" : "text-fg-3"}>{d.changed ? "~ " : "  "}{d.l}</div>)}</pre>
             : <p className="text-[12px] text-fg-3">{L("Compares the editor with the last saved version.", "ویرایشگر را با آخرین نسخه ذخیره‌شده مقایسه می‌کند.")}</p>}
@@ -150,36 +104,23 @@ function CodeEditor() {
   );
 }
 
-const NL_PROMPT = `Convert the trading rules below into ONE JSON object for the Gold Trading System rule DSL and reply with JSON only.
-Schema: {"schema_version":1,"indicators":{name:{"type":"sma|ema|rsi|atr|highest|lowest","period":int,"source":"open|high|low|close"}},
-"entry_long":{"all":[cond],"any":[cond]},"entry_short":{...},"exit_long":{...},"exit_short":{...},
-"stop_loss":{"type":"atr|percent|points","value":number,"period":int},"take_profit":{"type":"r_multiple|percent|points","value":number}}
-cond = {"op":"cross_above|cross_below|gt|lt","left":indicator-name|price|number,"right":indicator-name|price|number}. Omit groups you do not need.
-Rules:
-`;
-
 function Natural() {
   const { L, lang } = useI18n();
   const [text, setText] = useState(lang === "fa" ? "وقتی EMA بیست از EMA پنجاه به بالا عبور کرد خرید کن؛ وقتی به پایین عبور کرد بفروش. حد ضرر دو برابر ATR چهارده، حد سود دو برابر ریسک." : "Buy when EMA 20 crosses above EMA 50; sell when it crosses below. Stop at 2x ATR(14), target 2R.");
   const be = useBackend();
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<{ json: string; valid: boolean | null; errors: string[]; model?: string } | null>(null);
-  const generate = async () => {
+  const [draft, setDraft] = useState<{ json: string; valid: boolean | null; errors: string[]; model?: string; removed?: string[] } | null>(null);
+  interface NlOut { valid: boolean; definition: unknown; errors: string[]; removed_fields: string[]; provider: string; model: string; saved: { strategy_id: string; version: number } | null }
+  const run = async (save: boolean) => {
     setBusy(true);
     try {
-      const r = await apiPost<{ content: string; provider: string; model: string }>("/ai/chat", { messages: [{ role: "user", content: NL_PROMPT + text }] }, 120000);
-      const m = r.content.match(/\{[\s\S]*\}/);
-      const json = m ? m[0] : r.content;
-      let valid: boolean | null = null; let errors: string[] = [];
-      try { const v = await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", JSON.parse(json)); valid = v.valid; errors = v.errors; } catch { valid = false; errors = [L("The AI answer is not valid JSON.", "پاسخ AI یک JSON معتبر نیست.")]; }
-      setDraft({ json, valid, errors, model: `${r.provider} · ${r.model}` });
+      const r = await apiPost<NlOut>("/strategy-builder/nl/draft", { text, save, name: "AI draft" }, 120000);
+      setDraft({ json: r.definition ? JSON.stringify(r.definition, null, 1) : "", valid: r.valid, errors: r.errors, model: `${r.provider} · ${r.model}`, removed: r.removed_fields });
+      if (r.saved) toast({ kind: "success", title: L("Saved as a DRAFT strategy for review", "به‌عنوان استراتژی پیش‌نویس برای بازبینی ذخیره شد") });
     } catch (e) { setDraft({ json: "", valid: null, errors: [(e as Error).message] }); } finally { setBusy(false); }
   };
-  const saveDraft = async () => {
-    if (!draft?.valid) return;
-    try { await apiPost("/strategies", { name: "AI draft", definition: JSON.parse(draft.json), source_type: "NATURAL_LANGUAGE", source_code: text }); toast({ kind: "success", title: L("Saved as a DRAFT strategy", "به‌عنوان استراتژی پیش‌نویس ذخیره شد") }); }
-    catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); }
-  };
+  const generate = () => run(false);
+  const saveDraft = () => run(true);
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <Card title={L("Describe your rules", "قوانین را توصیف کنید")}>
@@ -192,8 +133,9 @@ function Natural() {
         {draft && <>
           <div className="flex flex-wrap gap-2">{draft.valid === true && <Badge tone="pos">{L("valid", "معتبر")}</Badge>}{draft.valid === false && <Badge tone="neg">{L("invalid", "نامعتبر")}</Badge>}{draft.model && <Badge>{draft.model}</Badge>}</div>
           {draft.errors.map((e) => <div key={e} className="mt-1 text-[12px] text-warn" dir="auto">{e}</div>)}
+          {!!draft.removed?.length && <Notice tone="warn">{L("Removed from the AI answer (the AI cannot set risk, sizing or orders)", "از پاسخ AI حذف شد (AI نمی‌تواند ریسک، حجم یا سفارش تعیین کند)")}: <span dir="ltr">{draft.removed.join(", ")}</span></Notice>}
           {draft.json && <pre dir="ltr" className="mt-3 max-h-72 overflow-auto rounded-[12px] bg-surface-2 p-3 text-[12px] text-fg-2">{draft.json}</pre>}
-          {draft.valid && <div className="mt-2"><Button size="sm" onClick={saveDraft}>{L("Save as strategy", "ذخیره به‌عنوان استراتژی")}</Button></div>}
+          {draft.valid && <div className="mt-2"><Button size="sm" onClick={saveDraft}>{L("Save as DRAFT version (asks the AI again)", "ذخیره نسخه پیش‌نویس (درخواست مجدد از AI)")}</Button></div>}
         </>}
         <div className="mt-2"><Badge>{L("schema: shared/schemas/Strategy.schema.json", "قالب: shared/schemas/Strategy.schema.json")}</Badge></div>
       </Card>
@@ -206,9 +148,9 @@ export default function Builder() {
   const [tab, setTab] = useState("rules");
   return (
     <div>
-      <PageHeader title={t("builder")} demo={false} subtitle={L("Rule Builder saves real, backtestable strategies. The other tabs are previews.", "سازنده قوانین استراتژی واقعی و قابل بک‌تست ذخیره می‌کند. تب‌های دیگر پیش‌نمایش‌اند.")} />
-      <div className="mb-3"><Tabs label="Builder mode" value={tab} onChange={setTab} tabs={[{ value: "rules", label: L("Rule Builder", "سازنده قوانین") }, { value: "visual", label: L("Flow canvas (preview)", "بوم جریان (پیش‌نمایش)") }, { value: "code", label: L("Code Editor", "ویرایشگر کد") }, { value: "nl", label: L("Natural Language", "زبان طبیعی") }]} /></div>
-      {tab === "rules" ? <RulesForm /> : tab === "visual" ? <Visual /> : tab === "code" ? <CodeEditor /> : <Natural />}
+      <PageHeader title={t("builder")} demo={false} subtitle={L("Every source (rules, flow canvas, Pine, AI draft) is validated by the backend into the same rule schema. Imported code is never executed.", "همه منابع (قوانین، بوم جریان، Pine، پیش‌نویس AI) در Backend به یک قالب قوانین اعتبارسنجی می‌شوند. کد وارداتی هرگز اجرا نمی‌شود.")} />
+      <div className="mb-3"><Tabs label="Builder mode" value={tab} onChange={setTab} tabs={[{ value: "rules", label: L("Rule Builder", "سازنده قوانین") }, { value: "visual", label: L("Flow canvas", "بوم جریان") }, { value: "code", label: L("Code Editor", "ویرایشگر کد") }, { value: "nl", label: L("Natural Language", "زبان طبیعی") }]} /></div>
+      {tab === "rules" ? <RulesForm /> : tab === "visual" ? <FlowCanvas /> : tab === "code" ? <CodeEditor /> : <Natural />}
     </div>
   );
 }
