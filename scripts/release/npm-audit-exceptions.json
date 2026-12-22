@@ -1,14 +1,4 @@
 {
-  "policy": "Production npm advisories fail CI unless listed here with the reason the shipped app is not exposed. Each entry expires on review_by.",
-  "exceptions": [
-    {
-      "ghsa": "GHSA-fgmj-fm8m-jvvx",
-      "cve": "CVE-2026-45249",
-      "package": "echarts",
-      "severity": "moderate",
-      "affected": "<6.1.0 (installed 5.6.0)",
-      "reason": "XSS only in the Lines series default tooltip. The app registers Bar, Candlestick, Line, Pie, Scatter and Heatmap charts only (frontend/src/design-system/chart.tsx); LinesChart is never registered, guarded by frontend/tests/release-audit.test.ts. Upgrade to echarts 6 is a major-version change left OPEN.",
-      "review_by": "2027-03-31"
-    }
-  ]
+  "policy": "Production npm advisories fail CI unless listed here with the reason the shipped app is not exposed, a review_by date AND the owner's recorded approval (owner_approved_by / owner_approved_at). An entry without owner approval does not count: CI stays red until the owner decides or the dependency is fixed.",
+  "exceptions": []
 }

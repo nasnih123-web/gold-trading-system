@@ -2,8 +2,10 @@
 
   cd frontend && npm audit --omit=dev --json > audit.json ; python ../scripts/release/npm_audit_gate.py audit.json
 
-Each exception names the GHSA id, the package, why the shipped app is not exposed, and a review date. A new advisory,
-or an exception whose review date has passed, fails the gate.
+Each exception names the GHSA id, the package, why the shipped app is not exposed, a review date and the owner's
+recorded approval (`owner_approved_by`, `owner_approved_at`). A new advisory, an exception whose review date has passed,
+or an exception the owner has not approved (an agent may propose one, but only the owner can accept a risk) fails
+the gate and is reported as PENDING OWNER DECISION.
 """
 
 from __future__ import annotations
@@ -29,11 +31,14 @@ def main() -> int:
     bad = []
     for ghsa, name, sev in sorted(set(found)):
         e = exceptions.get(ghsa)
-        if e and e["package"] == name and dt.date.fromisoformat(e["review_by"]) >= today:
-            print(f"ALLOWED  {ghsa} {name} ({sev}) - {e['reason']}")
+        approved = bool(e and e.get("owner_approved_by") and e.get("owner_approved_at"))
+        if e and approved and e["package"] == name and dt.date.fromisoformat(e["review_by"]) >= today:
+            print(f"ALLOWED  {ghsa} {name} ({sev}) - owner-approved {e['owner_approved_at']}: {e['reason']}")
         else:
             bad.append((ghsa, name, sev))
-            print(f"FAIL     {ghsa} {name} ({sev}) - {'exception expired' if e else 'no exception'}")
+            why = ("PENDING OWNER DECISION (proposed exception, not approved by the owner)" if e and not approved
+                   else "exception expired" if e else "no exception")
+            print(f"FAIL     {ghsa} {name} ({sev}) - {why}")
     print(f"{len(set(found))} advisories, {len(bad)} not accepted")
     return 1 if bad else 0
 
