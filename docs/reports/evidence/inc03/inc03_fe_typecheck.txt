@@ -1,0 +1,5 @@
+
+> gts-frontend@0.0.1 typecheck
+> tsc --noEmit -p .
+
+rc=0

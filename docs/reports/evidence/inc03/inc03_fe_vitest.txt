@@ -1,0 +1,81 @@
+
+ RUN  v5.1.2 /workspace/work/gts/gold-trading-system/frontend
+
+ ✓ tests/app.test.tsx > app shell > sets RTL for Persian and LTR for English 226ms
+ ✓ tests/app.test.tsx > app shell > applies theme to <html> 63ms
+ ✓ tests/app.test.tsx > app shell > renders route / without crashing and with a heading 133ms
+ ✓ tests/app.test.tsx > app shell > renders route /markets without crashing and with a heading 343ms
+ ✓ tests/app.test.tsx > app shell > renders route /chart without crashing and with a heading 333ms
+ ✓ tests/app.test.tsx > app shell > renders route /desk without crashing and with a heading 330ms
+ ✓ tests/app.test.tsx > app shell > renders route /trades without crashing and with a heading 328ms
+ ✓ tests/app.test.tsx > app shell > renders route /strategies without crashing and with a heading 327ms
+ ✓ tests/app.test.tsx > app shell > renders route /builder without crashing and with a heading 329ms
+ ✓ tests/app.test.tsx > app shell > renders route /backtest without crashing and with a heading 327ms
+ ✓ tests/app.test.tsx > app shell > renders route /data without crashing and with a heading 50ms
+ ✓ tests/app.test.tsx > app shell > renders route /ai without crashing and with a heading 327ms
+ ✓ tests/app.test.tsx > app shell > renders route /accounts without crashing and with a heading 327ms
+ ✓ tests/app.test.tsx > app shell > renders route /funds without crashing and with a heading 325ms
+ ✓ tests/app.test.tsx > app shell > renders route /news without crashing and with a heading 329ms
+ ✓ tests/app.test.tsx > app shell > renders route /analytics without crashing and with a heading 326ms
+ ✓ tests/app.test.tsx > app shell > renders route /risk without crashing and with a heading 324ms
+ ✓ tests/app.test.tsx > app shell > renders route /notifications without crashing and with a heading 330ms
+ ✓ tests/app.test.tsx > app shell > renders route /health without crashing and with a heading 332ms
+ ✓ tests/app.test.tsx > app shell > renders route /settings without crashing and with a heading 327ms
+stderr | tests/app.test.tsx > app shell > Ctrl+K opens the command palette, which offers no trading actions
+The current testing environment is not configured to support act(...)
+
+stderr | tests/app.test.tsx > app shell > Ctrl+K opens the command palette, which offers no trading actions
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/app.test.tsx > app shell > shows onboarding on first run and can be skipped 99ms
+ ✓ tests/app.test.tsx > app shell > Ctrl+K opens the command palette, which offers no trading actions 71ms
+ ✓ tests/app.test.tsx > trading safety in the UI > order button on Trading Desk is disabled with a reason 52ms
+ ✓ tests/app.test.tsx > trading safety in the UI > backtest run is disabled and no metric is fabricated 51ms
+ ✓ tests/app.test.tsx > trading safety in the UI > historical data import refuses to run offline and has no default data class 53ms
+ ✓ tests/app.test.tsx > trading safety in the UI > risk limits are empty by default 64ms
+ ✓ tests/risk-drawdown.test.tsx > Risk page drawdown panel > shows a halted account with reason, drawdown vs limit and gated resume 244ms
+ ✓ tests/risk-drawdown.test.tsx > Risk page drawdown panel > never shows a fabricated equity when quotes are stale 9ms
+ ✓ tests/ui.test.tsx > DataTable > paginates 127ms
+ ✓ tests/ui.test.tsx > DataTable > sorts ascending on header click 30ms
+ ✓ tests/news.test.tsx > News & calendar > shows actual/forecast/previous with the revision, impact and source 61ms
+ ✓ tests/news.test.tsx > News & calendar > labels an old item OLD with both times, and warns on instruction-like text 13ms
+ ✓ tests/news.test.tsx > News & calendar > renders Persian labels right-to-left content 5ms
+ ✓ tests/news.test.tsx > News & calendar > puts chart markers on the first bar at or after the event and drops events outside the range 2ms
+ ✓ tests/market-data.test.tsx > Market data provenance and staleness badges > labels fresh REAL data with its age and score 33ms
+ ✓ tests/market-data.test.tsx > Market data provenance and staleness badges > never lets DEMO or stale data look fresh 10ms
+ ✓ tests/market-data.test.tsx > Market data provenance and staleness badges > renders Persian labels and shows missing timestamps 13ms
+ ✓ tests/rules-form.test.ts > Rule Builder → StrategyDefinition > maps numbers to constants and names to series, drops blank indicators and empty groups 3ms
+ ✓ tests/rules-form.test.ts > Rule Builder → StrategyDefinition > omits take-profit when none and the ATR period for non-ATR stops; writes trailing stop and time exit 1ms
+ ✓ tests/rules-form.test.ts > Rule Builder ⇄ stored versions (KNOWN_ISSUES #19) > round-trips entry AND exit groups as the backend returns them 1ms
+ ✓ tests/rules-form.test.ts > Rule Builder ⇄ stored versions (KNOWN_ISSUES #19) > loads definitions that mix ALL and ANY groups instead of refusing them 1ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --text on --surface ≥ 4.5:1 2ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --text-2 on --surface ≥ 4.5:1 1ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --text-3 on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --gold on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --teal on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --pos on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --neg on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --warn on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --text on --bg ≥ 4.5:1 1ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — dark > --text-2 on --bg ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --text on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --text-2 on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --text-3 on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --gold on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --teal on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --pos on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --neg on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --warn on --surface ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --text on --bg ≥ 4.5:1 0ms
+ ✓ tests/contrast.test.ts > WCAG AA contrast — light > --text-2 on --bg ≥ 4.5:1 0ms
+
+ Test Files  7 passed (7)
+      Tests  61 passed (61)
+   Start at  07:25:15
+   Duration  32.39s (environment 46%, import 22%, tests 22%, setup 10%, transform 1%)
+
+Environment  jsdom was created 7 times · 14.30s total, 46% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+rc=0

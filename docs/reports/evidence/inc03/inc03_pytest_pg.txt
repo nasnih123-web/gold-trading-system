@@ -1,0 +1,50 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/work/gts/venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /workspace/work/gts/gold-trading-system/backend
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 320 items / 288 deselected / 32 selected
+
+tests/test_inc01_risk_engine.py::test_concurrent_orders_idempotency_max_positions_and_single_fill[postgres] PASSED [  3%]
+tests/test_postgres.py::test_backtest_on_dataset_is_labelled_and_reproducible PASSED [  6%]
+tests/test_postgres.py::test_dataset_import_classes_dedupe_and_reads PASSED [  9%]
+tests/test_postgres.py::test_demo_run_reproducible_inline_csv_is_not PASSED [ 12%]
+tests/test_postgres.py::test_unused_dataset_can_be_deleted_and_mismatch_rejected PASSED [ 15%]
+tests/test_postgres.py::test_aggregate_risk_uses_each_positions_own_spec_and_currency PASSED [ 18%]
+tests/test_postgres.py::test_cash_flows_move_the_high_water_mark_not_the_drawdown PASSED [ 21%]
+tests/test_postgres.py::test_drawdown_within_limit_then_breach_halts_and_owner_resume PASSED [ 25%]
+tests/test_postgres.py::test_equity_includes_unrealized_pnl_and_risk_uses_equity PASSED [ 28%]
+tests/test_postgres.py::test_insufficient_and_incomplete_margin_are_rejected PASSED [ 31%]
+tests/test_postgres.py::test_multi_currency_account_converts_risk_margin_and_commission PASSED [ 34%]
+tests/test_postgres.py::test_no_stop_loss_under_mandatory_stop_policy PASSED [ 37%]
+tests/test_postgres.py::test_pending_is_cancelled_when_account_is_halted PASSED [ 40%]
+tests/test_postgres.py::test_pending_order_is_revalidated_at_activation PASSED [ 43%]
+tests/test_postgres.py::test_pending_order_respects_emergency_stale_quote_and_max_positions PASSED [ 46%]
+tests/test_postgres.py::test_per_trade_risk_includes_spread_slippage_commission_and_swap PASSED [ 50%]
+tests/test_postgres.py::test_stale_or_invalid_quote_gives_no_equity_and_no_order PASSED [ 53%]
+tests/test_postgres.py::test_volume_above_max_or_below_min_is_refused_never_adjusted PASSED [ 56%]
+tests/test_postgres.py::test_api_poll_stores_ticks_quotes_become_real_then_stale_then_manual PASSED [ 59%]
+tests/test_postgres.py::test_api_series_from_ticks_and_health_survives_restart PASSED [ 62%]
+tests/test_postgres.py::test_chunked_upload_api_equals_single_import_and_dedupes PASSED [ 65%]
+tests/test_postgres.py::test_api_calendar_filters_revisions_markers_lookahead_and_alerts PASSED [ 68%]
+tests/test_postgres.py::test_api_ingest_dedupe_freshness_attribution_and_failure_isolation PASSED [ 71%]
+tests/test_postgres.py::test_strategies_seed_crud_and_versions PASSED    [ 75%]
+tests/test_postgres.py::test_emergency_stop_cancel_close PASSED          [ 78%]
+tests/test_postgres.py::test_live_is_locked_even_when_enabled PASSED     [ 81%]
+tests/test_postgres.py::test_paper_fill_pnl_idempotency_and_close PASSED [ 84%]
+tests/test_postgres.py::test_risk_gate_rejects_and_sl_tp_and_limit_orders PASSED [ 87%]
+tests/test_postgres.py::test_api_fx_profiles_units_and_user_verification PASSED [ 90%]
+tests/test_postgres.py::test_new_version_source_type_and_updated_at PASSED [ 93%]
+tests/test_postgres.py::test_signal_scan_matches_backtest_decision PASSED [ 96%]
+tests/test_postgres.py::test_walk_forward_is_stored_reproducible_and_chained PASSED [100%]
+
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/work/gts/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================ 32 passed, 288 deselected, 1 warning in 10.34s ================
+rc=0
