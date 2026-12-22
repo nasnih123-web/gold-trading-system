@@ -45,3 +45,4 @@ PC), PARTIAL, OPEN, NOT TESTED (cannot be verified without real hardware/account
 | 36 | Chart | Chart plots stored datasets (last 1,500 bars) with SMA only; drawing tools and SMC detectors (OB/FVG/BOS) are not implemented. | v1.0 | OPEN |
 | 37 | Integrations | MT5 connector, Telegram and OpenRouter/Groq were tested with mocks only, never with real accounts/keys. | v1.0 | NOT TESTED |
 | 38 | Legal | No license chosen (no LICENSE file). | v1.0 | DECISION |
+| 39 | Backend | On a fresh database, concurrent first requests could race creating the local owner and return a 500 (seen in the Windows smoke test as a CORS error on `/accounts`). | v1.0 | FIXED — insert in a savepoint, re-read on conflict; regression test. |
