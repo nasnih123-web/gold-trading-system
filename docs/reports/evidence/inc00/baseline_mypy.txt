@@ -1,0 +1,2 @@
+Success: no issues found in 81 source files
+mypy rc=0
