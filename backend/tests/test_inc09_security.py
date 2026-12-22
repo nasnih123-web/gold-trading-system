@@ -184,7 +184,7 @@ def test_database_limiter_is_shared_between_workers(users_mode, db_client) -> No
 
 # ---------------------------------------------------------------------------------------------- MFA
 def test_totp_rfc6238_vector() -> None:
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # RFC 6238 appendix B seed "12345678901234567890"
+    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # gitleaks:allow - public RFC 6238 appendix B test seed "12345678901234567890"
     assert mfa.code_at(secret, 59 // 30) == "287082"
     assert mfa.code_at(secret, 1111111109 // 30) == "081804"
     step = mfa.verify(secret, "287082", None, now=59)
