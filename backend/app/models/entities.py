@@ -63,6 +63,9 @@ class TradingAccount(IdMixin, TimestampMixin, Base):
     # Credentials are NEVER stored here; only an OS-keychain reference id.
     credential_ref: Mapped[str | None] = mapped_column(String(200))
     archived: Mapped[bool] = mapped_column(default=False)
+    # Bumped by an UPDATE at the start of every order / fill transaction: the row lock (PostgreSQL) or RESERVED lock
+    # (SQLite) serialises risk checks per account, so max-positions / idempotency checks cannot race.
+    lock_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Strategy(IdMixin, TimestampMixin, Base):
@@ -143,6 +146,14 @@ class RiskConfiguration(IdMixin, TimestampMixin, Base):
     maximum_positions: Mapped[int | None]
     maximum_leverage: Mapped[Decimal | None]
     consecutive_loss_limit: Mapped[int | None]
+    # Increment 1: equity drawdown per period (overall = maximum_drawdown from the high-water mark), cost buffers and
+    # data-freshness policy. None = not set by the owner (no value is assumed).
+    daily_drawdown_limit: Mapped[Decimal | None]
+    weekly_drawdown_limit: Mapped[Decimal | None]
+    require_stop_loss: Mapped[bool] = mapped_column(default=False, server_default="0")
+    slippage_buffer_ticks: Mapped[Decimal | None]
+    expected_holding_nights: Mapped[int | None]
+    quote_max_age_seconds: Mapped[int | None]
     enabled: Mapped[bool] = mapped_column(default=False)
     confirmed_by_owner_at: Mapped[datetime | None]
 
@@ -218,6 +229,9 @@ class ContractSpec(IdMixin, TimestampMixin, Base):
     margin_rate: Mapped[Decimal | None]  # optional; fraction of notional (overrides leverage when set)
     spread: Mapped[Decimal | None]  # typical spread in price units
     commission_per_lot_side: Mapped[Decimal | None]
+    # Overnight financing per 1.0 volume per night, in tick_value_currency (default: account currency); negative = cost.
+    swap_long: Mapped[Decimal | None]
+    swap_short: Mapped[Decimal | None]
     verification: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
     source: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime | None]
@@ -380,3 +394,33 @@ class WalkForwardRun(IdMixin, Base):
     result_sha256: Mapped[str] = mapped_column(String(64))
     config: Mapped[dict] = mapped_column(JSON)
     result: Mapped[dict] = mapped_column(JSON)
+
+
+class AccountRiskState(Base):
+    """Persisted drawdown state of one account (survives restarts; never reset implicitly).
+
+    high_water_mark only rises with equity, and moves with deposits/withdrawals (cash-flow adjusted). Day / week start
+    equity is the first VALID equity observed in a new UTC day / ISO week (UTC). A breach sets halted=True until the
+    owner resumes through POST /trading/risk/resume (audited).
+    """
+
+    __tablename__ = "account_risk_states"
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"), primary_key=True)
+    currency: Mapped[str] = mapped_column(String(10))
+    high_water_mark: Mapped[Decimal]
+    hwm_at: Mapped[datetime]
+    day_key: Mapped[str] = mapped_column(String(10))
+    day_start_equity: Mapped[Decimal]
+    week_key: Mapped[str] = mapped_column(String(10))
+    week_start_equity: Mapped[Decimal]
+    last_equity: Mapped[Decimal]
+    last_equity_at: Mapped[datetime]
+    halted: Mapped[bool] = mapped_column(default=False)
+    halt_policy: Mapped[str | None] = mapped_column(String(20))  # DAILY | WEEKLY | OVERALL
+    halt_reason: Mapped[str | None] = mapped_column(Text)
+    halt_drawdown_pct: Mapped[Decimal | None]
+    halt_equity: Mapped[Decimal | None]
+    halted_at: Mapped[datetime | None]
+    resumed_at: Mapped[datetime | None]
+    resume_note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)

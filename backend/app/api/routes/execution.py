@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.database.base import utcnow
 from app.database.session import get_session
-from app.models import AuditLog, LedgerEntry, Order, Position, StrategyVersion, TradingAccount, TradingSignal
+from app.models import AuditLog, LedgerEntry, Order, Position, StrategyVersion, TradingAccount, TradingSignal, User
 from app.modules.instruments.contract import dec_str
+from app.services import risk_engine as R
 from app.services import trading as T
 from app.services.owner import get_or_create_owner
 
@@ -40,18 +41,16 @@ class AccountIn(BaseModel):
 
 
 def account_out(db: Session, a: TradingAccount) -> dict:
-    user = get_or_create_owner(db)
-    bal = T.balance(db, a)
-    upnl = Decimal(0)
-    open_n = 0
-    for p in db.scalars(select(Position).where(Position.account_id == a.id, Position.status == "OPEN")):
-        open_n += 1
-        u = T.unrealized(db, user, p, a)
-        if u is not None:
-            upnl += u
+    """Balance, unrealized P&L and equity from the unified equity model (risk_engine.equity_snapshot). When an open
+    position cannot be priced from a VALID quote and a complete spec, equity is null and equity_status=UNVERIFIED."""
+    user = db.get(User, a.user_id) or get_or_create_owner(db)
+    snap = R.equity_snapshot(db, user, a, R.risk_config(db, user))
+    j = snap.as_json()
     return {"id": str(a.id), "alias": a.alias, "account_type": a.account_type, "currency": a.currency, "broker": a.broker,
-            "account_number_masked": a.account_number_masked, "archived": a.archived, "balance": dec_str(bal),
-            "unrealized_pnl": dec_str(upnl), "equity": dec_str(bal + upnl), "open_positions": open_n,
+            "account_number_masked": a.account_number_masked, "archived": a.archived, "balance": dec_str(snap.balance),
+            "unrealized_pnl": j["unrealized_pnl"], "equity": j["equity"], "equity_status": snap.status,
+            "equity_as_of": j["as_of"], "equity_problems": snap.problems, "used_margin": j["used_margin"],
+            "free_margin": j["free_margin"], "open_positions": snap.open_positions,
             "connection": "SIMULATED" if a.account_type == "PAPER" else ("MANUAL" if a.account_type == "MANUAL" else "NOT_CONFIGURED"),
             "data_source": "PAPER" if a.account_type == "PAPER" else "MANUAL", "created_at": a.created_at.isoformat()}
 
@@ -142,6 +141,7 @@ def add_ledger(account_id: UUID, body: LedgerIn, db: Session = Depends(get_sessi
                     verification="UNVERIFIED" if paper else "MANUALLY_ENTERED", reference=body.reference,
                     payment_method=body.payment_method, provider=body.provider, note=body.note)
     db.add(entry)
+    R.apply_cash_flow(db, a, amt)  # deposits/withdrawals move the drawdown reference levels, they are not P&L
     db.add(AuditLog(user_id=user.id, category="CONFIG", action="ledger.add", entity_type="ledger_entry", entity_id=str(a.id),
                     after={"type": body.entry_type, "amount": str(amt)}))
     db.commit()
@@ -180,12 +180,17 @@ class OrderIn(BaseModel):
 
 @router.post("/execution/orders")
 def place(body: OrderIn, db: Session = Depends(get_session)):  # type: ignore[no-untyped-def]
+    from sqlalchemy.exc import OperationalError
+
     user = get_or_create_owner(db)
     try:
         return T.place_order(db, user, T.OrderRequest(**body.model_dump()))
     except T.TradingError as e:
         db.rollback()
         return _err(e)
+    except OperationalError:  # e.g. SQLite busy after the lock timeout: nothing was written; the same key is safe to retry
+        db.rollback()
+        return JSONResponse(status_code=503, content={"error": "BUSY", "detail": "database busy; retry with the same idempotency key"})
 
 
 @router.get("/execution/orders")
@@ -206,11 +211,10 @@ def cancel(order_id: UUID, db: Session = Depends(get_session)) -> dict:
     acc = db.get(TradingAccount, o.account_id) if o else None
     if o is None or acc is None or acc.user_id != user.id:
         raise HTTPException(404, "order not found")
-    if o.status != "PENDING":
+    if o.status != "PENDING" or not T.cancel_order(db, user, o):
+        db.rollback()
+        db.refresh(o)
         raise HTTPException(409, f"order is {o.status}")
-    o.status, o.reason = "CANCELLED", "cancelled by owner"
-    db.add(AuditLog(user_id=user.id, category="TRADING", action="order.cancel", entity_type="order", entity_id=str(o.id)))
-    db.commit()
     return T.order_out(o)
 
 
@@ -312,15 +316,20 @@ def portfolio(db: Session = Depends(get_session)) -> dict:
     for a in accs:
         o = account_out(db, a)
         cur = per.setdefault(a.currency, {"currency": a.currency, "balance": Decimal(0), "equity": Decimal(0), "unrealized_pnl": Decimal(0),
-                                          "accounts": 0, "open_positions": 0, "realized_today": Decimal(0)})
+                                          "accounts": 0, "open_positions": 0, "realized_today": Decimal(0),
+                                          "equity_status": "VALID"})
         cur["balance"] += Decimal(o["balance"])
-        cur["equity"] += Decimal(o["equity"])
-        cur["unrealized_pnl"] += Decimal(o["unrealized_pnl"])
+        if o["equity"] is None or cur["equity"] is None:  # one unverifiable account makes the currency total unverifiable
+            cur["equity"] = cur["unrealized_pnl"] = None
+            cur["equity_status"] = "UNVERIFIED"
+        else:
+            cur["equity"] += Decimal(o["equity"])
+            cur["unrealized_pnl"] += Decimal(o["unrealized_pnl"])
         cur["accounts"] += 1
         cur["open_positions"] += o["open_positions"]
     for v in per.values():
         for k in ("balance", "equity", "unrealized_pnl", "realized_today"):
-            v[k] = dec_str(v[k])
+            v[k] = dec_str(v[k]) if v[k] is not None else None
     return {"accounts": len(accs), "by_currency": list(per.values()),
             "data_sources": sorted({"PAPER" if a.account_type == "PAPER" else "MANUAL" for a in accs})}
 

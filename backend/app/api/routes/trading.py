@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
@@ -56,7 +57,14 @@ RISK_FIELDS = (
     "maximum_positions",
     "maximum_leverage",
     "consecutive_loss_limit",
+    "daily_drawdown_limit",
+    "weekly_drawdown_limit",
+    "require_stop_loss",
+    "slippage_buffer_ticks",
+    "expected_holding_nights",
+    "quote_max_age_seconds",
 )
+EXTRA_FIELDS = RISK_FIELDS[RISK_FIELDS.index("consecutive_loss_limit"):]
 Pct = Annotated[Decimal, Field(gt=0, le=100)]
 
 
@@ -73,6 +81,12 @@ class RiskDraftIn(BaseModel):
     maximum_positions: Annotated[int, Field(ge=1, le=100)] | None = None
     maximum_leverage: Annotated[Decimal, Field(gt=0, le=1000)] | None = None
     consecutive_loss_limit: Annotated[int, Field(ge=1, le=100)] | None = None
+    daily_drawdown_limit: Pct | None = None
+    weekly_drawdown_limit: Pct | None = None
+    require_stop_loss: bool = False
+    slippage_buffer_ticks: Annotated[Decimal, Field(ge=0, le=100000)] | None = None
+    expected_holding_nights: Annotated[int, Field(ge=0, le=365)] | None = None
+    quote_max_age_seconds: Annotated[int, Field(ge=5, le=86400)] | None = None
 
 
 def _draft_row(db: Session) -> RiskRow | None:
@@ -92,10 +106,17 @@ def risk(db: Session = Depends(get_session)) -> dict:
             "status": "UNAVAILABLE",
         }
     base = (RiskConfiguration() if row is None
-            else RiskConfiguration(**{f: getattr(row, f) for f in RISK_FIELDS if f != "consecutive_loss_limit"}))
+            else RiskConfiguration(**{f: getattr(row, f) for f in RISK_FIELDS if f not in EXTRA_FIELDS}))
     confirmed = row is not None and row.confirmed_by_owner_at is not None
-    return base.model_dump(mode="json") | {
-        "consecutive_loss_limit": row.consecutive_loss_limit if row else None,
+
+    def extra(f: str) -> object:
+        v = getattr(row, f) if row is not None else None
+        if f == "require_stop_loss":
+            return bool(v)
+        return str(v) if isinstance(v, Decimal) else v
+
+    return base.model_dump(mode="json") | {f: extra(f) for f in EXTRA_FIELDS} | {
+        "quote_max_age_default_seconds": 300,
         "enabled": bool(row and row.enabled),
         "confirmed_by_owner_at": row.confirmed_by_owner_at.isoformat() if confirmed and row and row.confirmed_by_owner_at else None,
         "status": "NOT_CONFIGURED" if row is None else ("CONFIRMED" if confirmed else "DRAFT"),
@@ -161,3 +182,61 @@ def confirm_risk(body: ConfirmIn, db: Session = Depends(get_session)) -> dict:
                     after={f: str(getattr(row, f)) for f in RISK_FIELDS}))
     db.commit()
     return risk(db)
+
+
+# ---------------------------------------------------------------------------------------------- drawdown state / resume
+@router.get("/risk/state")
+def risk_state(db: Session = Depends(get_session)) -> list[dict]:
+    """Per account: the unified equity snapshot and the persisted drawdown state (high-water mark, day/week start,
+    current drawdown %, halt). Reading it also advances the state with a VALID equity reading (never with a stale one)."""
+    from app.models import TradingAccount
+    from app.services import risk_engine as R
+
+    owner = get_or_create_owner(db)
+    cfg = R.risk_config(db, owner)
+    out = []
+    for acc in db.scalars(select(TradingAccount).where(TradingAccount.user_id == owner.id, TradingAccount.archived.is_(False),
+                                                       TradingAccount.account_type == "PAPER").order_by(TradingAccount.created_at)):
+        R.lock_account(db, acc)
+        snap = R.equity_snapshot(db, owner, acc, cfg)
+        st = R.update_drawdown(db, owner, acc, snap, cfg)
+        out.append({"account_id": str(acc.id), "alias": acc.alias, "equity": snap.as_json(), "drawdown": R.state_out(st, snap),
+                    "limits": {"OVERALL": str(cfg.maximum_drawdown) if cfg and cfg.maximum_drawdown is not None else None,
+                               "DAILY": str(cfg.daily_drawdown_limit) if cfg and cfg.daily_drawdown_limit is not None else None,
+                               "WEEKLY": str(cfg.weekly_drawdown_limit) if cfg and cfg.weekly_drawdown_limit is not None else None}})
+        db.commit()
+    return out
+
+
+class ResumeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    phrase: str  # must be exactly "RESUME TRADING"
+    reset_high_water_mark: bool = False
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/risk/resume")
+def resume_trading(body: ResumeIn, db: Session = Depends(get_session)) -> JSONResponse:
+    """Owner re-approval after a drawdown halt (audited). Refused while the breach is still active; an OVERALL breach
+    can only be accepted by explicitly resetting the high-water mark to the current equity."""
+    from fastapi import HTTPException
+
+    from app.core.security import require_admin
+    from app.services import risk_engine as R
+    from app.services.trading import TradingError, get_account
+
+    require_admin()
+    if body.phrase.strip() != R.RESUME_PHRASE:
+        raise HTTPException(422, f'type the phrase "{R.RESUME_PHRASE}" to resume')
+    owner = get_or_create_owner(db)
+    try:
+        acc = get_account(db, owner, body.account_id)
+        state = R.resume(db, owner, acc, body.reset_high_water_mark, body.note)
+    except TradingError as e:
+        db.rollback()
+        return JSONResponse(status_code=e.http, content={"error": e.code, "detail": e.message})
+    except R.RiskEngineError as e:
+        db.rollback()
+        return JSONResponse(status_code=409, content={"error": e.code, "detail": e.message})
+    return JSONResponse(content={"drawdown": state})

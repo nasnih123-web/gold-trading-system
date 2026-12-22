@@ -61,6 +61,8 @@ class Spec:
     margin_rate: Decimal | None = None
     spread: Decimal | None = None
     commission_per_lot_side: Decimal | None = None
+    swap_long: Decimal | None = None  # per 1.0 volume per night, in tick_value_currency; negative = cost
+    swap_short: Decimal | None = None
     verified: bool = False
     verification: str | None = None  # UNVERIFIED | USER_VERIFIED | PROVIDER_VERIFIED (derived from `verified` if None)
     unit: str = "LOT"
