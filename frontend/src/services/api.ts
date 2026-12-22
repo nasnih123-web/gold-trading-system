@@ -106,6 +106,19 @@ export interface RiskState {
   risk_per_trade: string | null; daily_loss_limit: string | null; weekly_loss_limit: string | null; monthly_loss_limit: string | null;
   maximum_drawdown: string | null; aggregate_risk_limit: string | null; maximum_positions: number | null; maximum_leverage: string | null;
   consecutive_loss_limit: number | null; enabled: boolean; confirmed_by_owner_at: string | null; status: "NOT_CONFIGURED" | "DRAFT" | "CONFIRMED" | "UNAVAILABLE";
+  daily_drawdown_limit?: string | null; weekly_drawdown_limit?: string | null; require_stop_loss?: boolean; slippage_buffer_ticks?: string | null;
+  expected_holding_nights?: number | null; quote_max_age_seconds?: number | null; quote_max_age_default_seconds?: number;
+}
+export type DrawdownPolicy = "OVERALL" | "DAILY" | "WEEKLY";
+/** GET /trading/risk/state: unified equity snapshot + persisted drawdown state per PAPER account. */
+export interface DrawdownStateRow {
+  account_id: string; alias: string;
+  equity: { status: "VALID" | "UNVERIFIED"; currency: string; balance: string; equity: string | null; unrealized_pnl: string | null; used_margin: string | null;
+    free_margin: string | null; as_of: string; problems: string[]; open_positions: number };
+  drawdown: { initialized: boolean; halted: boolean; high_water_mark?: string; hwm_at?: string; day_start_equity?: string; week_start_equity?: string;
+    drawdown_pct?: Record<DrawdownPolicy, string> | null; halt_policy?: DrawdownPolicy | null; halt_reason?: string | null; halt_drawdown_pct?: string | null;
+    halted_at?: string | null; resumed_at?: string | null; resume_note?: string | null };
+  limits: Record<DrawdownPolicy, string | null>;
 }
 export interface WalkForwardFold {
   fold: number; train_window: [string, string]; test_window: [string, string]; best_params: Record<string, number> | null; train_score: number | null;
@@ -154,7 +167,8 @@ export async function apiDel(path: string): Promise<void> { return apiDelete(pat
 
 // ---- v1.0: accounts, paper execution, signals, settings, AI, notifications
 export interface AccountRow { id: string; alias: string; account_type: "PAPER" | "MANUAL" | "MT5_DEMO" | "MT5_LIVE" | "IRAN_PLATFORM"; currency: string; broker: string | null;
-  account_number_masked: string | null; archived: boolean; balance: string; unrealized_pnl: string; equity: string; open_positions: number; connection: string; data_source: string; created_at: string }
+  account_number_masked: string | null; archived: boolean; balance: string; unrealized_pnl: string | null; equity: string | null;
+  equity_status?: "VALID" | "UNVERIFIED"; equity_problems?: string[]; used_margin?: string | null; free_margin?: string | null; open_positions: number; connection: string; data_source: string; created_at: string }
 export interface OrderRow { id: string; account_id: string; symbol: string; side: "BUY" | "SELL"; order_type: string; volume: string; requested_price: string | null; executed_price: string | null;
   stop_loss: string | null; take_profit: string | null; status: string; mode: string; reason: string | null; idempotency_key: string; position_id: string | null; created_at: string; filled_at: string | null }
 export interface PositionRow { id: string; account_id: string; account_alias?: string; symbol: string; side: "BUY" | "SELL"; volume: string; entry_price: string; stop_loss: string | null; take_profit: string | null;

@@ -69,13 +69,13 @@ export default function Dashboard() {
       {acc?.account_type === "PAPER" && <div className="mb-3"><Notice tone="teal">{L("Paper account: balances and P&L are simulated, not real money.", "حساب کاغذی: موجودی و سود/زیان شبیه‌سازی‌شده است، نه پول واقعی.")}</Notice></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
         <Stat label={L("Total Balance", "موجودی کل")} value={m(balance)} />
-        <Stat label={L("Equity", "اکوئیتی")} value={acc ? m(Number(acc.equity)) : "—"} />
-        <Stat label={L("Free Margin", "مارجین آزاد")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
-        <Stat label={L("Used Margin", "مارجین مصرفی")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
+        <Stat label={L("Equity", "اکوئیتی")} value={acc?.equity != null ? m(Number(acc.equity)) : "—"} hint={acc && acc.equity == null ? L("UNVERIFIED: a quote is stale or a spec is missing", "تأییدنشده: قیمت قدیمی یا مشخصات ناقص") : undefined} />
+        <Stat label={L("Free Margin", "مارجین آزاد")} value={acc?.free_margin != null ? m(Number(acc.free_margin)) : "—"} hint={acc?.free_margin == null ? L("Needs complete specs and fresh quotes (paper) or a broker connector", "نیازمند مشخصات کامل و قیمت تازه (کاغذی) یا اتصال بروکر") : undefined} />
+        <Stat label={L("Used Margin", "مارجین مصرفی")} value={acc?.used_margin != null ? m(Number(acc.used_margin)) : "—"} hint={acc?.used_margin == null ? L("Needs complete specs and fresh quotes (paper) or a broker connector", "نیازمند مشخصات کامل و قیمت تازه (کاغذی) یا اتصال بروکر") : undefined} />
         <Stat label={L("Today's P&L", "سود/زیان امروز")} value={hasAcc ? m(today) : "—"} tone={today >= 0 ? "pos" : "neg"} />
         <Stat label={L("Monthly P&L", "سود/زیان ماه")} value={hasAcc ? m(month) : "—"} tone={month >= 0 ? "pos" : "neg"} />
         <Stat label={L("Realized P&L", "سود/زیان محقق")} value={hasAcc ? m(realized) : "—"} delta={L("selected range", "بازه انتخابی")} />
-        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={acc ? m(Number(acc.unrealized_pnl)) : "—"} />
+        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={acc?.unrealized_pnl != null ? m(Number(acc.unrealized_pnl)) : "—"} />
         <Stat label={L("Current Drawdown", "افت سرمایه فعلی")} value={hasAcc && peak > 0 ? `${fmtNum(dd, 1)}%` : "—"} />
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
