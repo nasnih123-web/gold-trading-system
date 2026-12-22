@@ -44,9 +44,16 @@ class BacktestIn(BaseModel):
     tick_value: Annotated[Decimal | None, Field(default=None, gt=0)] = None
     leverage: Annotated[Decimal | None, Field(default=None, gt=0)] = None
     margin_rate: Annotated[Decimal | None, Field(default=None, gt=0, le=1)] = None
-    use_saved_spec: bool = (
-        False  # take contract size, ticks, volumes, leverage, spread, commission from /instruments/{symbol}/spec
-    )
+    use_saved_spec: bool = False  # take contract size, ticks, volumes, leverage, spread, commission from the saved spec
+    spec_profile: str = Field(default="default", min_length=1, max_length=60)
+    account_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3,10}$")
+    tick_value_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3,10}$")
+    fx_rate: Annotated[Decimal | None, Field(default=None, gt=0)] = None  # explicit; 1 tick_value_currency = fx account
+    stop_out: bool = True
+    negative_balance_protection: bool = False
+    swap_long_per_lot_night: Decimal = Decimal("0")
+    swap_short_per_lot_night: Decimal = Decimal("0")
+    mc_method: Literal["shuffle", "bootstrap", "block_bootstrap"] = "shuffle"
     spread: Pos = Decimal("0")
     slippage: Pos = Decimal("0")
     commission_per_lot: Pos = Decimal("0")
@@ -71,6 +78,9 @@ class BacktestIn(BaseModel):
             raise ValueError("data_source CSV requires csv")
         if (self.data_source == "DATASET") != (self.dataset_id is not None):
             raise ValueError("data_source DATASET requires dataset_id (and only then)")
+        if (not self.use_saved_spec and self.tick_value_currency and self.account_currency
+                and self.tick_value_currency != self.account_currency and self.fx_rate is None):
+            raise ValueError("CURRENCY_CONVERSION_REQUIRED: tick value and account currencies differ; give fx_rate")
         return self
 
 
@@ -124,11 +134,17 @@ def cfg_to_json(cfg: BacktestConfig) -> dict:
     return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in asdict(cfg).items()}
 
 
+DECIMAL_FIELDS = {f.name for f in fields(BacktestConfig) if "Decimal" in str(f.type)}
+
+
 def cfg_from_json(d: dict) -> BacktestConfig:
+    """Rebuild an engine config from storage. Fields added after the run was stored keep their defaults."""
     kw: dict[str, Any] = {}
     for f in fields(BacktestConfig):
+        if f.name not in d:
+            continue
         v = d[f.name]
-        kw[f.name] = Decimal(v) if isinstance(v, str) and f.name != "sizing" else v
+        kw[f.name] = Decimal(v) if (isinstance(v, str) and f.name in DECIMAL_FIELDS) else v
     return BacktestConfig(**kw)
 
 
@@ -137,15 +153,23 @@ def result_sha256(summary: dict) -> str:
     return canonical_sha256({k: summary[k] for k in keys})
 
 
-def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
+def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict[str, Any]]:
     """Inline values are always UNVERIFIED. A saved spec keeps its own verification state."""
     if body.use_saved_spec:
         owner = get_or_create_owner(db)
-        row = db.scalar(select(ContractSpec).where(ContractSpec.user_id == owner.id, ContractSpec.symbol == body.symbol))
-        spec = to_spec(row)
+        row = db.scalar(select(ContractSpec).where(ContractSpec.user_id == owner.id, ContractSpec.symbol == body.symbol,
+                                                   ContractSpec.profile == body.spec_profile))
+        spec = to_spec(row, db)
         missing = spec.missing(("contract_size",) + REQUIRED_FOR_SIZING)
         if row is None or missing:
-            raise HTTPException(422, f"saved contract spec for {body.symbol} is missing: {', '.join(missing) or 'all fields'}")
+            raise HTTPException(
+                422, f"saved contract spec for {body.symbol} ({body.spec_profile}) is missing: {', '.join(missing) or 'all fields'}"
+            )
+        if spec.conversion_missing():
+            raise HTTPException(
+                422, f"CURRENCY_CONVERSION_REQUIRED: tick value in {spec.tick_value_currency}, account in "
+                f"{spec.account_currency or '?'}; save an explicit FX rate first"
+            )
         assert spec.contract_size and spec.min_volume and spec.volume_step
         cfg = BacktestConfig(
             body.initial_capital,
@@ -165,9 +189,17 @@ def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
             tick_value=spec.tick_value,
             leverage=spec.leverage,
             margin_rate=spec.margin_rate,
-            spec_verified=spec.verified,
+            spec_verified=spec.is_verified,
+            account_currency=spec.account_currency,
+            tick_value_currency=spec.tick_value_currency,
+            fx_rate=spec.fx_rate if spec.cross_currency else None,
+            **_account_model(body),
         )
-        return cfg, {"source": "saved", "verification": row.verification}
+        meta: dict[str, Any] = {"source": "saved", "profile": body.spec_profile, "verification": row.verification, "unit": spec.unit}
+        if spec.cross_currency:
+            meta["fx"] = {"from": spec.tick_value_currency, "to": spec.account_currency, "rate": str(spec.fx_rate),
+                          "source": spec.fx_source}
+        return cfg, meta
     assert body.contract_size is not None
     cfg = BacktestConfig(
         body.initial_capital,
@@ -187,8 +219,22 @@ def _config(body: BacktestIn, db: Session) -> tuple[BacktestConfig, dict]:
         tick_value=body.tick_value,
         leverage=body.leverage,
         margin_rate=body.margin_rate,
+        account_currency=body.account_currency,
+        tick_value_currency=body.tick_value_currency,
+        fx_rate=body.fx_rate,
+        **_account_model(body),
     )
     return cfg, {"source": "inline", "verification": "UNVERIFIED"}
+
+
+def _account_model(body: BacktestIn) -> dict:
+    return {
+        "stop_out": body.stop_out,
+        "negative_balance_protection": body.negative_balance_protection,
+        "swap_long_per_lot_night": body.swap_long_per_lot_night,
+        "swap_short_per_lot_night": body.swap_short_per_lot_night,
+        "mc_method": body.mc_method,
+    }
 
 
 @router.post("")
@@ -218,8 +264,10 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
             "lot_step": str(cfg.lot_step),
         },
     }
-    if spec_meta["verification"] != "VERIFIED":
+    if spec_meta["verification"] == "UNVERIFIED":
         summary["warnings"].insert(0, "Contract specification UNVERIFIED: money figures depend on unconfirmed broker values.")
+    elif spec_meta["verification"] == "USER_VERIFIED":
+        summary["warnings"].insert(0, "Contract specification USER_VERIFIED: confirmed by the owner, not cross-checked by a provider.")
     if data.data_class == "DEMO":
         summary["warnings"].insert(0, "Ran on synthetic DEMO candles - results say nothing about real market performance.")
     elif data.data_class == "FIXTURE":
@@ -229,6 +277,7 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
             0, "Inline CSV is unclassified and not stored: import it as a dataset to classify it and reproduce this run."
         )
     summary["skipped_margin"] = result.skipped_margin
+    summary["stop_outs"] = result.stop_outs
     engine_cfg = cfg_to_json(cfg)
     config_doc = {
         "request": body.model_dump(mode="json", exclude={"csv", "save", "definition"}),
@@ -371,12 +420,22 @@ def reproduce(run_id: UUID, db: Session = Depends(get_session)) -> dict:
         )
     )
     db.commit()
+    same_engine = run_row.engine_version == ENGINE_VERSION
+    reasons = []
+    if not same_engine:
+        reasons.append(f"ENGINE_VERSION_CHANGED: stored with {run_row.engine_version}, this build is {ENGINE_VERSION}")
+    if data_sha != run_row.data_sha256:
+        reasons.append("DATA_CHANGED: stored candles no longer match the recorded hash")
+    if res_sha != run_row.result_sha256:
+        reasons.append("RESULT_CHANGED")
     return {
         "run_id": str(run_id),
         "data_class": run_row.data_class,
         "data_match": data_sha == run_row.data_sha256,
         "result_match": res_sha == run_row.result_sha256,
-        "reproducible": data_sha == run_row.data_sha256 and res_sha == run_row.result_sha256,
+        "same_engine_version": same_engine,
+        "reproducible": same_engine and data_sha == run_row.data_sha256 and res_sha == run_row.result_sha256,
+        "reasons": reasons,
         "engine_version_then": run_row.engine_version,
         "engine_version_now": ENGINE_VERSION,
         "data_sha256": {"then": run_row.data_sha256, "now": data_sha},

@@ -134,7 +134,7 @@ def test_contract_spec_verification_rules_and_audit(db_client) -> None:  # type:
     r = c.put("/api/v1/instruments/XAUUSD/spec", json=no_lev | {"confirm_verified": True, "source": "MT5 spec"}, headers=H)
     assert r.status_code == 422
     ok = c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"confirm_verified": True, "source": "MT5 spec"}, headers=H).json()
-    assert ok["verification"] == "VERIFIED" and ok["verified_at"]
+    assert ok["verification"] == "USER_VERIFIED" and ok["verified_at"]
     # any later save without re-confirming drops back to UNVERIFIED
     again = c.put("/api/v1/instruments/XAUUSD/spec", json=SPEC | {"spread": "0.4"}, headers=H).json()
     assert again["verification"] == "UNVERIFIED" and again["spread"].startswith("0.4")
@@ -164,7 +164,7 @@ def test_backtest_with_saved_spec(db_client) -> None:  # type: ignore[no-untyped
     resp = c.post("/api/v1/backtests", json=body | {"sizing": "risk"}, headers=H)
     assert resp.status_code == 200, resp.text
     r = resp.json()
-    assert r["contract_spec"] == {"source": "saved", "verification": "VERIFIED"}
-    assert not any("UNVERIFIED" in w for w in r["warnings"])
+    assert r["contract_spec"] == {"source": "saved", "profile": "default", "verification": "USER_VERIFIED", "unit": "LOT"}
+    assert not any("UNVERIFIED" in w for w in r["warnings"]) and any("USER_VERIFIED" in w for w in r["warnings"])
     inline = c.post("/api/v1/backtests", json=body | {"use_saved_spec": False, "contract_size": "100"}, headers=H).json()
     assert inline["contract_spec"]["verification"] == "UNVERIFIED" and any("UNVERIFIED" in w for w in inline["warnings"])

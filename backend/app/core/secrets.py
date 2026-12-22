@@ -1,0 +1,78 @@
+"""Secret storage. Secrets (API keys, bot tokens, broker passwords) live in the OS keychain
+(Windows Credential Manager via `keyring`), never in the database, never in logs, never in Git.
+
+Lookup order for reading: OS keychain, then an environment variable GTS_<NAME> (for servers / CI).
+The API only ever reports whether a secret is configured - it never returns a value.
+GTS_SECRET_BACKEND=memory selects a process-local store (tests).
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Literal
+
+SERVICE = "gold-trading-system"
+SecretName = Literal["openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key"]
+NAMES: tuple[str, ...] = ("openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key")
+
+_memory: dict[str, str] = {}
+
+
+class SecretStoreUnavailable(RuntimeError):
+    pass
+
+
+def _backend() -> str:
+    return os.environ.get("GTS_SECRET_BACKEND", "keyring")
+
+
+def _key(user_key: str, name: str) -> str:
+    return f"{user_key}:{name}"
+
+
+def get_secret(name: str, user_key: str = "owner") -> str | None:
+    if name not in NAMES:
+        raise KeyError(name)
+    val: str | None = None
+    if _backend() == "memory":
+        val = _memory.get(_key(user_key, name))
+    else:
+        try:
+            import keyring
+
+            val = keyring.get_password(SERVICE, _key(user_key, name))
+        except Exception:  # noqa: BLE001 - no keychain backend: fall through to env
+            val = None
+    return val or os.environ.get(f"GTS_{name.upper()}") or None
+
+
+def set_secret(name: str, value: str, user_key: str = "owner") -> None:
+    if name not in NAMES:
+        raise KeyError(name)
+    if _backend() == "memory":
+        _memory[_key(user_key, name)] = value
+        return
+    try:
+        import keyring
+
+        keyring.set_password(SERVICE, _key(user_key, name), value)
+    except Exception as exc:  # noqa: BLE001
+        raise SecretStoreUnavailable(f"OS keychain unavailable ({type(exc).__name__}); set GTS_{name.upper()} instead") from exc
+
+
+def delete_secret(name: str, user_key: str = "owner") -> None:
+    if name not in NAMES:
+        raise KeyError(name)
+    if _backend() == "memory":
+        _memory.pop(_key(user_key, name), None)
+        return
+    try:
+        import keyring
+
+        keyring.delete_password(SERVICE, _key(user_key, name))
+    except Exception:  # noqa: BLE001, S110 - already absent or no backend
+        pass
+
+
+def status(user_key: str = "owner") -> dict[str, bool]:
+    return {n: bool(get_secret(n, user_key)) for n in NAMES}

@@ -6,7 +6,10 @@ Execution model ("next bar open"):
 * Stop-loss / take-profit are checked on every later bar using its high/low. If both are touched
   inside the same bar, the STOP is assumed first (conservative - candle data cannot tell the order).
 * Gaps through a stop fill at the bar's open (worse than the stop), never at the stop price.
-* One position at a time. Commission is charged per lot per side.
+* One position at a time. Commission is charged per lot per side; optional swap per lot per night (UTC day change).
+* Trailing stops move with each CLOSED bar and apply from the next bar; time exits fill at the next bar's open.
+* Stop-out: when the worst price of a bar would take equity to zero or below, the position is closed at that
+  price (reason STOP_OUT). Optional negative-balance protection floors the account at zero (broker-specific).
 * Money is computed in Decimal; indicators use float.
 
 Nothing here touches a broker. The result says which data it ran on (DEMO or user CSV).
@@ -18,14 +21,15 @@ import random
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal
-from math import isnan
+from math import isnan, log
 
 from app.modules.analytics import metrics as M
 from app.modules.instruments.contract import Spec, size_position
 from app.modules.strategies.rules import StrategyDefinition, compute_series, eval_group
 
 D = Decimal
-ENGINE_VERSION = "1.4.0"  # bump whenever fills, costs or sizing change: stored runs record it
+NAN_F = float("nan")
+ENGINE_VERSION = "1.5.0"  # bump whenever fills, costs or sizing change: stored runs record it
 CENT = D("0.01")
 
 
@@ -63,6 +67,15 @@ class BacktestConfig:
     leverage: Decimal | None = None
     margin_rate: Decimal | None = None
     spec_verified: bool = False
+    # v1.5: currencies, account model, swap and Monte Carlo method. Defaults keep v1.4 behaviour except stop-out.
+    account_currency: str | None = None
+    tick_value_currency: str | None = None
+    fx_rate: Decimal | None = None
+    stop_out: bool = True
+    negative_balance_protection: bool = False
+    swap_long_per_lot_night: Decimal = Decimal("0")
+    swap_short_per_lot_night: Decimal = Decimal("0")
+    mc_method: str = "shuffle"  # shuffle | bootstrap | block_bootstrap
 
     def spec(self) -> Spec:
         ts, tv = (self.tick_size, self.tick_value) if self.tick_size and self.tick_value else (D(1), self.contract_size)
@@ -78,6 +91,9 @@ class BacktestConfig:
             spread=self.spread,
             commission_per_lot_side=self.commission_per_lot,
             verified=self.spec_verified,
+            account_currency=self.account_currency,
+            tick_value_currency=self.tick_value_currency,
+            fx_rate=self.fx_rate,
         )
 
 
@@ -97,6 +113,8 @@ class Trade:
     commission: Decimal
     exit_reason: str
     segment: str  # IS | OOS
+    equity_before: Decimal = Decimal(0)  # cash before this trade (used for compounding Monte Carlo)
+    swap: Decimal = Decimal(0)
 
 
 @dataclass
@@ -106,6 +124,8 @@ class BacktestResult:
     warnings: list[str] = field(default_factory=list)
     skipped_too_small: int = 0
     skipped_margin: int = 0
+    stop_outs: int = 0
+    negative_balance_absorbed: Decimal = Decimal(0)
 
 
 def _q(x: float | Decimal) -> Decimal:
@@ -125,6 +145,11 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         from app.modules.strategies.rules import atr as _atr
 
         atr_s = _atr(h, lo, c, defn.stop_loss.period)
+    trail_atr = None
+    if defn.trailing_stop is not None and defn.trailing_stop.type == "atr":
+        from app.modules.strategies.rules import atr as _atr2
+
+        trail_atr = _atr2(h, lo, c, defn.trailing_stop.period)
     oos_start = int(n * (1 - cfg.oos_fraction)) if 0 < cfg.oos_fraction < 1 else n
     half_spread = cfg.spread / 2
     cash = cfg.initial_capital
@@ -141,8 +166,14 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         sign = 1 if pos["dir"] == "BUY" else -1
         lots = pos["lots"]
         comm = cfg.commission_per_lot * lots * 2
-        pnl = (price - pos["entry"]) * sign * lots * vpu - comm
+        swap = pos.get("swap", D(0))
+        pnl = (price - pos["entry"]) * sign * lots * vpu - comm + swap
+        before = cash
         cash += pnl
+        if cash < 0 and cfg.negative_balance_protection:
+            res.negative_balance_absorbed += -cash
+            pnl += -cash
+            cash = D(0)
         res.trades.append(
             Trade(
                 pos["dir"],
@@ -159,6 +190,8 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                 comm.quantize(CENT),
                 reason,
                 "OOS" if pos["i"] >= oos_start else "IS",
+                before.quantize(CENT),
+                swap.quantize(CENT),
             )
         )
         pos = None
@@ -208,7 +241,8 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                         res.skipped_margin += 1
                         lots = None
                 if lots is not None:
-                    pos = {"dir": pending, "i": i, "entry": entry, "sl": sl, "tp": tp, "lots": lots}
+                    pos = {"dir": pending, "i": i, "entry": entry, "sl": sl, "tp": tp, "lots": lots, "swap": D(0),
+                           "best": entry}
                 pending = None
         # 2) intrabar stop / target
         if pos is not None:
@@ -225,6 +259,34 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
                     close(i, max(pos["sl"], ask_open) + cfg.slippage, "STOP")
                 elif pos["tp"] is not None and ask_low <= pos["tp"]:
                     close(i, min(pos["tp"], ask_open) if ask_open <= pos["tp"] else pos["tp"], "TARGET")
+        # 2b) broker stop-out at the bar's worst price when equity would reach zero
+        if pos is not None and cfg.stop_out:
+            buy = pos["dir"] == "BUY"
+            worst = (_q(bar.l) - half_spread) if buy else (_q(bar.h) + half_spread)
+            eq_worst = cash + (worst - pos["entry"]) * (1 if buy else -1) * pos["lots"] * vpu + pos["swap"]
+            if eq_worst <= 0:
+                res.stop_outs += 1
+                close(i, worst, "STOP_OUT")
+        # 2c) swap for positions held over the UTC day change, trailing stop from this CLOSED bar (applies next bar)
+        if pos is not None:
+            buy = pos["dir"] == "BUY"
+            if i + 1 < n and candles[i + 1].t.date() != bar.t.date():
+                rate = cfg.swap_long_per_lot_night if buy else cfg.swap_short_per_lot_night
+                pos["swap"] += rate * pos["lots"]
+            ts = defn.trailing_stop
+            if ts is not None:
+                pos["best"] = max(pos["best"], _q(bar.h) - half_spread) if buy else min(pos["best"], _q(bar.l) + half_spread)
+                trail_dist: Decimal | None
+                if ts.type == "atr":
+                    a = trail_atr[i] if trail_atr else NAN_F
+                    trail_dist = None if isnan(a) else _q(ts.value * a)
+                elif ts.type == "percent":
+                    trail_dist = pos["best"] * _q(ts.value) / 100
+                else:
+                    trail_dist = _q(ts.value)
+                if trail_dist is not None:
+                    cand = pos["best"] - trail_dist if buy else pos["best"] + trail_dist
+                    pos["sl"] = max(pos["sl"], cand) if buy else min(pos["sl"], cand)
         if blown_at is None and pos is None and cash <= 0:
             blown_at = bar.t
             pending = None
@@ -240,13 +302,14 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
             else:
                 g = defn.exit_long if pos["dir"] == "BUY" else defn.exit_short
                 opposite = defn.entry_short if pos["dir"] == "BUY" else defn.entry_long
-                if eval_group(s, g, i) or eval_group(s, opposite, i):
+                timed_out = defn.exit_after_bars is not None and (i - pos["i"] + 1) >= defn.exit_after_bars
+                if eval_group(s, g, i) or eval_group(s, opposite, i) or timed_out:
                     pending_exit = True
         # 4) mark to market
         mtm = cash
         if pos is not None:
             sign = 1 if pos["dir"] == "BUY" else -1
-            mtm += (_q(bar.c) - pos["entry"]) * sign * pos["lots"] * vpu
+            mtm += (_q(bar.c) - pos["entry"]) * sign * pos["lots"] * vpu + pos["swap"]
         res.equity.append((bar.t, mtm.quantize(CENT)))
     if pos is not None:
         last = candles[-1]
@@ -260,10 +323,17 @@ def run_backtest(defn: StrategyDefinition, candles: list[Candle], cfg: BacktestC
         )
     if res.skipped_margin:
         res.warnings.append(f"{res.skipped_margin} signals skipped: required margin exceeded equity (leverage/margin rate).")
+    if res.stop_outs:
+        res.warnings.append(f"{res.stop_outs} position(s) were STOPPED OUT: the bar's worst price would have taken equity to zero.")
+    if res.negative_balance_absorbed:
+        res.warnings.append(
+            f"Negative-balance protection absorbed {res.negative_balance_absorbed.quantize(CENT)} (a gap beyond zero equity). "
+            "Only some brokers offer this - check yours."
+        )
     if blown_at is not None:
         res.warnings.append(
             f"Account equity reached zero on {blown_at.isoformat()}: trading stopped. "
-            "Position size is too large for this capital (no broker margin/stop-out model is simulated)."
+            "Position size is too large for this capital."
         )
     return res
 
@@ -302,13 +372,17 @@ def stats(trades: list[Trade]) -> dict:
 
 def summarize(res: BacktestResult, cfg: BacktestConfig, timeframe: str) -> dict:
     eq = [v for _, v in res.equity]
-    rets = [float((eq[i] - eq[i - 1]) / eq[i - 1]) for i in range(1, len(eq)) if eq[i - 1] > 0]
+    # Sharpe on LOG equity returns (KNOWN_ISSUES #27): their mean has the sign of the total return, so a losing account
+    # cannot show a positive Sharpe. It is undefined (None) once equity reaches zero.
+    ruined = any(v <= 0 for v in eq)
+    rets = [] if ruined else [log(float(eq[i]) / float(eq[i - 1])) for i in range(1, len(eq))]
     # An account cannot lose more than it holds once the broker stops it out: floor equity at 0 for drawdown.
     mdd = M.max_drawdown([max(v, D(0)) for v in eq])
-    sharpe = M.sharpe_ratio(rets, PERIODS_PER_YEAR.get(timeframe, 252))
+    sharpe = None if ruined else M.sharpe_ratio(rets, PERIODS_PER_YEAR.get(timeframe, 252))
     overall = stats(res.trades) | {
         "max_drawdown": float(mdd) if mdd is not None else None,
         "sharpe_ratio": round(sharpe, 3) if sharpe is not None else None,
+        "sharpe_method": "log equity returns per bar, annualised; undefined after equity reaches zero",
         "final_equity": str(eq[-1]) if eq else str(cfg.initial_capital),
         "return_pct": float((eq[-1] - cfg.initial_capital) / cfg.initial_capital * 100) if eq else 0.0,
     }
@@ -333,36 +407,7 @@ def summarize(res: BacktestResult, cfg: BacktestConfig, timeframe: str) -> dict:
         peak = max(peak, v)
         dd_curve.append({"t": t.isoformat(), "drawdown_pct": float((peak - max(v, D(0))) / peak * 100) if peak > 0 else 0.0})
     # Monte Carlo: shuffle trade order, measure max drawdown distribution (real resampling of real trades)
-    mc = None
-    if len(res.trades) >= 10 and cfg.monte_carlo_runs > 0:
-        rnd = random.Random(cfg.seed)  # noqa: S311 - reproducible resampling, not security
-        pnls = [t.pnl for t in res.trades]
-        dds, finals, ruined = [], [], 0
-        for _ in range(cfg.monte_carlo_runs):
-            rnd.shuffle(pnls)
-            e, curve = cfg.initial_capital, [cfg.initial_capital]
-            for p in pnls:
-                e += p
-                if e <= 0:  # ruin: the path ends, as it would in a real account
-                    e = D(0)
-                    curve.append(e)
-                    ruined += 1
-                    break
-                curve.append(e)
-            dds.append(float(M.max_drawdown(curve) or 0))
-            finals.append(float(e))
-        dds.sort()
-        finals.sort()
-        pick = lambda arr, q: arr[min(len(arr) - 1, int(q * len(arr)))]  # noqa: E731
-        mc = {
-            "runs": cfg.monte_carlo_runs,
-            "max_drawdown_p50": pick(dds, 0.5),
-            "max_drawdown_p95": pick(dds, 0.95),
-            "final_equity_p5": pick(finals, 0.05),
-            "final_equity_p50": pick(finals, 0.5),
-            "probability_of_loss": sum(1 for f in finals if f < float(cfg.initial_capital)) / len(finals),
-            "probability_of_ruin": ruined / cfg.monte_carlo_runs,
-        }
+    mc = monte_carlo(res.trades, cfg)
     warnings = list(res.warnings)
     if len(res.trades) < M.MIN_TRADES_FOR_SIGNIFICANCE:
         warnings.append(f"Only {len(res.trades)} trades (< {M.MIN_TRADES_FOR_SIGNIFICANCE}): not statistically significant.")
@@ -393,8 +438,70 @@ def summarize(res: BacktestResult, cfg: BacktestConfig, timeframe: str) -> dict:
                 "commission": str(t.commission),
                 "exit_reason": t.exit_reason,
                 "segment": t.segment,
+                "swap": str(t.swap),
             }
             for t in res.trades
         ],
         "warnings": warnings,
+    }
+
+
+def monte_carlo(trades: list[Trade], cfg: BacktestConfig) -> dict | None:
+    """Resample real trades. Methods: shuffle (order only), bootstrap (with replacement), block_bootstrap (blocks of 5
+    consecutive trades, keeps short-range serial correlation). Under % risk sizing the per-trade RETURN
+    (pnl / equity before the trade) is resampled and compounded, so position size follows the simulated equity."""
+    if len(trades) < 10 or cfg.monte_carlo_runs <= 0:
+        return None
+    rnd = random.Random(cfg.seed)  # noqa: S311 - reproducible resampling, not security
+    compounding = cfg.sizing == "risk"
+    if compounding:
+        units = [float(t.pnl / t.equity_before) if t.equity_before > 0 else -1.0 for t in trades]
+    else:
+        units = [float(t.pnl) for t in trades]
+    k = len(units)
+    block = 5
+    cap = float(cfg.initial_capital)
+    dds, finals, ruined = [], [], 0
+    for _ in range(cfg.monte_carlo_runs):
+        if cfg.mc_method == "bootstrap":
+            seq = [units[rnd.randrange(k)] for _ in range(k)]
+        elif cfg.mc_method == "block_bootstrap":
+            seq = []
+            while len(seq) < k:
+                st = rnd.randrange(k)
+                seq.extend(units[(st + j) % k] for j in range(block))
+            seq = seq[:k]
+        else:
+            seq = list(units)
+            rnd.shuffle(seq)
+        e, peak, mdd, broke = cap, cap, 0.0, False
+        for u in seq:
+            e = e * (1 + u) if compounding else e + u
+            if e <= 0:
+                e, broke = 0.0, True
+            peak = max(peak, e)
+            if peak > 0:
+                mdd = max(mdd, (peak - e) / peak)
+            if broke:
+                break
+        ruined += broke
+        dds.append(mdd)
+        finals.append(e)
+    dds.sort()
+    finals.sort()
+
+    def pick(arr: list[float], q: float) -> float:
+        return arr[min(len(arr) - 1, int(q * len(arr)))]
+
+    return {
+        "runs": cfg.monte_carlo_runs,
+        "method": cfg.mc_method,
+        "compounding": compounding,
+        "max_drawdown_p50": pick(dds, 0.5),
+        "max_drawdown_p95": pick(dds, 0.95),
+        "final_equity_p5": pick(finals, 0.05),
+        "final_equity_p50": pick(finals, 0.5),
+        "probability_of_loss": sum(1 for f in finals if f < cap) / len(finals),
+        "probability_of_ruin": ruined / cfg.monte_carlo_runs,
+        "assumption": "trades are resampled from this backtest; block bootstrap keeps 5-trade runs together",
     }

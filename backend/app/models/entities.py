@@ -16,6 +16,9 @@ class User(IdMixin, TimestampMixin, Base):
     display_name: Mapped[str] = mapped_column(String(120))
     locale: Mapped[str] = mapped_column(String(8), default="fa")
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Local multi-user auth (web panel mode). PBKDF2-SHA256 hash; NULL for the desktop owner (per-launch token).
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20), default="owner")  # owner | admin | viewer
 
 
 class Instrument(IdMixin, TimestampMixin, Base):
@@ -59,6 +62,7 @@ class TradingAccount(IdMixin, TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(10))
     # Credentials are NEVER stored here; only an OS-keychain reference id.
     credential_ref: Mapped[str | None] = mapped_column(String(200))
+    archived: Mapped[bool] = mapped_column(default=False)
 
 
 class Strategy(IdMixin, TimestampMixin, Base):
@@ -95,10 +99,14 @@ class TradingSignal(IdMixin, Base):
     confidence: Mapped[Decimal | None]
     reasons: Mapped[list | None] = mapped_column(JSON)
     validation_status: Mapped[str] = mapped_column(String(20), default="UNVALIDATED")
+    strategy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategy_versions.id"))
+    timeframe: Mapped[str | None] = mapped_column(String(5))
+    bar_time: Mapped[datetime | None]  # close time of the last CLOSED bar the signal was computed on
+    data_class: Mapped[str | None] = mapped_column(String(10))  # DEMO | FIXTURE | REAL | MANUAL
 
 
 class Order(IdMixin, TimestampMixin, Base):
-    """Schema only. Phase 0 has no code path that creates or routes orders."""
+    """An order. In this build only mode=PAPER orders are ever filled (simulated); LIVE has no adapter."""
 
     __tablename__ = "orders"
     account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"))
@@ -113,6 +121,13 @@ class Order(IdMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     provider_order_id: Mapped[str | None] = mapped_column(String(80))
     idempotency_key: Mapped[str] = mapped_column(String(80), unique=True)
+    mode: Mapped[str] = mapped_column(String(10), default="PAPER")  # PAPER | LIVE
+    symbol: Mapped[str | None] = mapped_column(String(40))
+    request_sha256: Mapped[str | None] = mapped_column(String(64))  # same key + different request -> rejected
+    reason: Mapped[str | None] = mapped_column(Text)  # rejection / cancel reason
+    strategy_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategies.id"))
+    position_id: Mapped[UUID | None] = mapped_column(ForeignKey("positions.id"))
+    filled_at: Mapped[datetime | None]
 
 
 class RiskConfiguration(IdMixin, TimestampMixin, Base):
@@ -127,6 +142,7 @@ class RiskConfiguration(IdMixin, TimestampMixin, Base):
     aggregate_risk_limit: Mapped[Decimal | None]
     maximum_positions: Mapped[int | None]
     maximum_leverage: Mapped[Decimal | None]
+    consecutive_loss_limit: Mapped[int | None]
     enabled: Mapped[bool] = mapped_column(default=False)
     confirmed_by_owner_at: Mapped[datetime | None]
 
@@ -168,20 +184,33 @@ class BacktestRun(IdMixin, Base):
 
 
 class ContractSpec(IdMixin, TimestampMixin, Base):
-    """Broker-specific contract specification for one symbol, entered by the owner (no broker is assumed).
+    """Broker-specific contract specification for one symbol and one profile (broker/account), entered by the owner.
 
-    `verification` is VERIFIED only when the owner confirms the values against the broker's own specification
-    (e.g. MT5 → Symbol → Specification) and names that source. Anything else is UNVERIFIED.
+    verification:
+    * UNVERIFIED         - anything not confirmed;
+    * USER_VERIFIED      - the owner confirmed the values against the broker's own specification and named the source
+                           (a self-attestation; nothing cross-checked it);
+    * PROVIDER_VERIFIED  - every sizing field matched a configured broker/data connector's own symbol specification
+                           (set only by code that read the connector, never by an API request).
+    Iranian instruments use `unit` (GRAM | MESGHAL | COIN) with `grams_per_unit` / `purity` when known.
     """
 
     __tablename__ = "contract_specs"
-    __table_args__ = (UniqueConstraint("user_id", "symbol", name="uq_contract_specs_user_symbol"),)
+    __table_args__ = (UniqueConstraint("user_id", "symbol", "profile", name="uq_contract_specs_user_symbol_profile"),)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     symbol: Mapped[str] = mapped_column(String(40))
+    profile: Mapped[str] = mapped_column(String(60), default="default")  # e.g. "Broker X - cent account"
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("trading_accounts.id"))
+    unit: Mapped[str] = mapped_column(String(10), default="LOT")  # LOT | GRAM | MESGHAL | COIN | OUNCE
+    grams_per_unit: Mapped[Decimal | None]
+    purity: Mapped[Decimal | None]  # fineness, e.g. 0.750 for 18K; informative
+    tick_value_currency: Mapped[str | None] = mapped_column(String(10))  # currency tick_value is quoted in
+    provider_source: Mapped[str | None] = mapped_column(Text)
+    provider_verified_at: Mapped[datetime | None]
     account_currency: Mapped[str | None] = mapped_column(String(10))
     contract_size: Mapped[Decimal | None]
     tick_size: Mapped[Decimal | None]
-    tick_value: Mapped[Decimal | None]  # value of one tick for 1.0 lot, in account currency
+    tick_value: Mapped[Decimal | None]  # value of one tick for 1.0 lot, in tick_value_currency (default: account currency)
     min_volume: Mapped[Decimal | None]
     volume_step: Mapped[Decimal | None]
     max_volume: Mapped[Decimal | None]
@@ -189,7 +218,7 @@ class ContractSpec(IdMixin, TimestampMixin, Base):
     margin_rate: Mapped[Decimal | None]  # optional; fraction of notional (overrides leverage when set)
     spread: Mapped[Decimal | None]  # typical spread in price units
     commission_per_lot_side: Mapped[Decimal | None]
-    verification: Mapped[str] = mapped_column(String(12), default="UNVERIFIED")  # VERIFIED | UNVERIFIED
+    verification: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
     source: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime | None]
 
@@ -210,9 +239,12 @@ class MarketDataset(IdMixin, Base):
     bar_count: Mapped[int]
     first_bar: Mapped[datetime]
     last_bar: Mapped[datetime]
-    timezone: Mapped[str] = mapped_column(String(40), default="UTC")
+    timezone: Mapped[str] = mapped_column(String(40), default="UTC")  # time zone the source file was in (stored as UTC)
     validation: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # USER_DECLARED for REAL data the owner declared; PROVIDER_VERIFIED only when a configured connector
+    # supplied/cross-checked it; NOT_APPLICABLE for DEMO and FIXTURE.
+    verification: Mapped[str] = mapped_column(String(20), default="NOT_APPLICABLE")
 
 
 class MarketCandle(Base):
@@ -223,3 +255,128 @@ class MarketCandle(Base):
     h: Mapped[Decimal]
     l: Mapped[Decimal]  # noqa: E741
     c: Mapped[Decimal]
+
+
+class FxRate(IdMixin, Base):
+    """An explicit conversion rate entered by the owner (or a connector). 1 base = rate quote."""
+
+    __tablename__ = "fx_rates"
+    __table_args__ = (UniqueConstraint("user_id", "base", "quote", name="uq_fx_rates_user_pair"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    base: Mapped[str] = mapped_column(String(10))
+    quote: Mapped[str] = mapped_column(String(10))
+    rate: Mapped[Decimal]
+    source: Mapped[str] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(String(20), default="USER_ENTERED")  # USER_ENTERED | PROVIDER
+    as_of: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class UserSession(IdMixin, Base):
+    __tablename__ = "user_sessions"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True)  # only the hash is stored
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    expires_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+
+
+class AppSetting(Base):
+    """Per-user settings (non-secret). Secrets live in the OS keychain, never here."""
+
+    __tablename__ = "app_settings"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class Notification(IdMixin, Base):
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_created", "user_id", "created_at"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    category: Mapped[str] = mapped_column(String(30))  # SIGNAL | POSITION | RISK | SYSTEM | API | EMERGENCY
+    severity: Mapped[str] = mapped_column(String(10), default="info")  # info | warning | critical
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str | None] = mapped_column(Text)
+    data: Mapped[dict | None] = mapped_column(JSON)
+    read_at: Mapped[datetime | None]
+    delivered_telegram: Mapped[bool] = mapped_column(default=False)
+
+
+class AiRequest(IdMixin, Base):
+    __tablename__ = "ai_requests"
+    __table_args__ = (Index("ix_ai_requests_user_created", "user_id", "created_at"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    provider: Mapped[str] = mapped_column(String(30))
+    model: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(20))  # OK | ERROR | CIRCUIT_OPEN | NOT_CONFIGURED
+    prompt_tokens: Mapped[int | None]
+    completion_tokens: Mapped[int | None]
+    latency_ms: Mapped[int | None]
+    cost_usd: Mapped[Decimal | None]
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class Position(IdMixin, Base):
+    """A position on an account. Only PAPER positions are ever opened by this build."""
+
+    __tablename__ = "positions"
+    __table_args__ = (Index("ix_positions_account_status", "account_id", "status"),)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"))
+    mode: Mapped[str] = mapped_column(String(10), default="PAPER")
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))  # BUY | SELL
+    volume: Mapped[Decimal]
+    entry_price: Mapped[Decimal]
+    stop_loss: Mapped[Decimal | None]
+    take_profit: Mapped[Decimal | None]
+    opened_at: Mapped[datetime] = mapped_column(default=utcnow)
+    closed_at: Mapped[datetime | None]
+    close_price: Mapped[Decimal | None]
+    realized_pnl: Mapped[Decimal | None]
+    commission: Mapped[Decimal] = mapped_column(default=Decimal(0))
+    status: Mapped[str] = mapped_column(String(10), default="OPEN")  # OPEN | CLOSED
+    close_reason: Mapped[str | None] = mapped_column(String(30))
+    strategy_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategies.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class LedgerEntry(IdMixin, Base):
+    """Cash movements of an account. The software never moves money: entries are records, not transfers."""
+
+    __tablename__ = "ledger_entries"
+    __table_args__ = (Index("ix_ledger_account_time", "account_id", "occurred_at"),)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"))
+    occurred_at: Mapped[datetime] = mapped_column(default=utcnow)
+    entry_type: Mapped[str] = mapped_column(String(20))  # DEPOSIT | WITHDRAWAL | ADJUSTMENT | TRADE_PNL | COMMISSION
+    amount: Mapped[Decimal]  # signed, in `currency`
+    currency: Mapped[str] = mapped_column(String(10))
+    data_source: Mapped[str] = mapped_column(String(20))  # MANUAL | PAPER | SYNCHRONIZED
+    verification: Mapped[str] = mapped_column(String(20))  # MANUALLY_ENTERED | UNVERIFIED | CONFIRMED | SYNCHRONIZED
+    reference: Mapped[str | None] = mapped_column(String(120))
+    payment_method: Mapped[str | None] = mapped_column(String(60))
+    provider: Mapped[str | None] = mapped_column(String(120))
+    note: Mapped[str | None] = mapped_column(Text)
+    position_id: Mapped[UUID | None] = mapped_column(ForeignKey("positions.id"))
+
+
+class WalkForwardRun(IdMixin, Base):
+    """A stored walk-forward analysis (KNOWN_ISSUES #31) so it can be re-verified from storage."""
+
+    __tablename__ = "walkforward_runs"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    strategy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategy_versions.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    dataset_id: Mapped[UUID | None] = mapped_column(ForeignKey("market_datasets.id"))
+    data_class: Mapped[str] = mapped_column(String(10))
+    engine_version: Mapped[str] = mapped_column(String(20))
+    data_sha256: Mapped[str] = mapped_column(String(64))
+    config_sha256: Mapped[str] = mapped_column(String(64))
+    result_sha256: Mapped[str] = mapped_column(String(64))
+    config: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict] = mapped_column(JSON)

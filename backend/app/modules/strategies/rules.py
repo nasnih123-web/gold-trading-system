@@ -56,6 +56,14 @@ class TakeProfit(_M):
     value: Annotated[float, Field(gt=0)]
 
 
+class TrailingStop(_M):
+    """Trailing stop. Updated with each CLOSED bar's extreme and effective from the next bar (no intrabar look-ahead)."""
+
+    type: Literal["atr", "percent", "points"]
+    value: Annotated[float, Field(gt=0)]
+    period: Annotated[int, Field(ge=1, le=500)] = 14
+
+
 class StrategyDefinition(_M):
     schema_version: Literal[1] = 1
     indicators: dict[str, Indicator] = Field(default_factory=dict)
@@ -65,6 +73,8 @@ class StrategyDefinition(_M):
     exit_short: Group | None = None
     stop_loss: StopLoss
     take_profit: TakeProfit | None = None
+    trailing_stop: TrailingStop | None = None
+    exit_after_bars: Annotated[int | None, Field(default=None, ge=1, le=100_000)] = None  # time-based exit
 
     @model_validator(mode="after")
     def _check(self) -> StrategyDefinition:

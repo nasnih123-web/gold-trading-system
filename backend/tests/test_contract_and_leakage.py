@@ -61,7 +61,7 @@ def test_different_tick_value_changes_size_proportionally() -> None:
 
 def test_verified_flag_and_invalid_input() -> None:
     v = Spec(**{**GOLD_LIKE.__dict__, "verified": True})
-    assert size_position(v, D("10000"), D("2650"), D("2640"), D("1")).verification == "VERIFIED"
+    assert size_position(v, D("10000"), D("2650"), D("2640"), D("1")).verification == "USER_VERIFIED"
     assert size_position(v, D("10000"), D("2650"), D("2650"), D("1")).status == "INVALID_INPUT"
 
 

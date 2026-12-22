@@ -16,9 +16,16 @@ use std::time::{Duration, Instant};
 pub const HOST: &str = "127.0.0.1";
 pub const PREFERRED_PORT: u16 = 8765;
 
+fn port_in_use(port: u16) -> bool {
+    // On Windows a second bind() to a listening port can succeed (no SO_EXCLUSIVEADDRUSE), so also probe with connect().
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok()
+        || std::net::TcpListener::bind(addr).is_err()
+}
+
 /// Returns PREFERRED_PORT when it is free on loopback, otherwise any free loopback port.
 pub fn pick_port() -> u16 {
-    if std::net::TcpListener::bind((HOST, PREFERRED_PORT)).is_ok() {
+    if !port_in_use(PREFERRED_PORT) {
         return PREFERRED_PORT;
     }
     std::net::TcpListener::bind((HOST, 0))
@@ -187,10 +194,11 @@ mod tests {
     }
     #[test]
     fn picks_another_port_when_preferred_is_busy() {
+        // Hold the preferred port with a listening socket (or something else already does).
         let _hold = std::net::TcpListener::bind((HOST, PREFERRED_PORT));
+        assert!(port_in_use(PREFERRED_PORT));
         let p = pick_port();
         assert!(p > 0);
-        // Either we hold the preferred port (so another is chosen) or something else does.
         assert_ne!(p, PREFERRED_PORT);
     }
 }
