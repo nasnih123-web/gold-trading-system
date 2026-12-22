@@ -117,7 +117,7 @@ export default function Dashboard() {
           {(quotes.data ?? []).slice(0, 8).map((q) => (
             <button key={q.symbol} onClick={() => nav(`/chart?symbol=${q.symbol}`)} className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-start hover:bg-surface-2">
               <div><div className="text-[13px] font-semibold">{q.symbol}</div><div className="text-[11px]"><Badge tone={q.data_quality === "DEMO" ? "warn" : "teal"}>{q.data_quality}</Badge></div></div>
-              <div className="text-end"><div className="num text-[13px]">{fmtNum(Number(q.last_price), q.symbol === "XAUUSD" ? 2 : 0)}</div>{q.change_pct != null && <Delta v={Number(q.change_pct)} pct />}</div>
+              <div className="text-end"><div className="num text-[13px]">{q.last_price != null ? fmtNum(Number(q.last_price), q.symbol === "XAUUSD" ? 2 : 0) : "—"}</div>{q.change_pct != null && <Delta v={Number(q.change_pct)} pct />}</div>
             </button>))}
           {!quotes.data && empty(L("Backend offline.", "Backend آفلاین است."))}
         </Card>

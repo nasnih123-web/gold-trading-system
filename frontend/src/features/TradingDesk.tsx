@@ -31,7 +31,7 @@ export default function TradingDesk() {
   const orders = useApi<OrderRow[]>(accs.online ? "/execution/orders" : null, 8000);
   const acc = accs.selected;
   const q = quotes.data?.find((x) => x.symbol === sym);
-  const px = type === "MARKET" ? (q ? Number(side === "BUY" ? q.ask : q.bid) : 0) : Number(entry) || 0;
+  const px = type === "MARKET" ? (q ? Number((side === "BUY" ? q.ask : q.bid) ?? 0) : 0) : Number(entry) || 0;
   const s = spec.data;
   const vpu = s?.tick_size && s?.tick_value && !s.conversion_missing ? Number(s.tick_value) / Number(s.tick_size) * (s.cross_currency && s.fx_rate ? Number(s.fx_rate) : 1) : null;
   const calc = useMemo(() => {
@@ -41,7 +41,7 @@ export default function TradingDesk() {
     const reward = tpv ? Math.abs(tpv - px) * v * vpu : null;
     const cs = Number(s?.contract_size) || 0, lev = Number(s?.leverage) || 0, mr = Number(s?.margin_rate) || 0;
     const margin = cs ? (mr ? px * v * cs * mr : lev ? (px * v * cs) / lev : null) : null;
-    const spread = q ? (Number(q.ask) - Number(q.bid)) * v * vpu : null;
+    const spread = q && q.ask != null && q.bid != null ? (Number(q.ask) - Number(q.bid)) * v * vpu : null;
     const comm = s?.commission_per_lot_side ? Number(s.commission_per_lot_side) * v * 2 : null;
     return { risk, reward, rr: risk && reward ? reward / risk : null, margin, spread, comm };
   }, [vol, sl, tp, px, vpu, q, s]);
@@ -63,7 +63,7 @@ export default function TradingDesk() {
       toast({ kind: r.order.status === "REJECTED" ? "warn" : "success", title: `${L("Paper order", "سفارش کاغذی")} ${r.order.status}`, body: r.order.reason ?? `${r.order.side} ${r.order.volume} ${r.order.symbol} @ ${r.order.executed_price ?? r.order.requested_price} (${r.price_source})` });
     } catch (e) { toast({ kind: "warn", title: L("Order not accepted", "سفارش پذیرفته نشد"), body: (e as Error).message }); } finally { setBusy(false); }
   };
-  const fmtQ = (v?: string) => (v ? fmtNum(Number(v), sym === "XAUUSD" ? 2 : 0) : "—");
+  const fmtQ = (v?: string | null) => (v ? fmtNum(Number(v), sym === "XAUUSD" ? 2 : 0) : "—");
   return (
     <div>
       <PageHeader demo={false} title={t("tradingDesk")} subtitle={L("Paper trading with live risk preview and the risk-policy gate. Live trading is OFF; this build has no live order adapter.", "معامله کاغذی با پیش‌نمایش ریسک و دروازه سیاست ریسک. معاملات واقعی خاموش است؛ این نسخه رابط سفارش واقعی ندارد.")} />

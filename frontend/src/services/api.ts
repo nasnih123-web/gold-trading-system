@@ -175,8 +175,17 @@ export interface PositionRow { id: string; account_id: string; account_alias?: s
   status: "OPEN" | "CLOSED"; mode: string; opened_at: string; closed_at: string | null; close_price: string | null; realized_pnl: string | null; commission: string; close_reason: string | null; unrealized_pnl: string | null }
 export interface LedgerRow { id: string; account_id: string; occurred_at: string; entry_type: string; amount: string; currency: string; data_source: string; verification: string;
   reference: string | null; payment_method: string | null; provider: string | null; note: string | null }
-export interface QuoteRow { instrument_id: string; symbol: string; provider_id: string; bid: string; ask: string; last_price: string; change_pct: string | null; event_timestamp: string;
-  data_quality: "DEMO" | "MANUAL"; is_demo: boolean; source?: string | null }
+export type Provenance = "REAL" | "PROVIDER_VERIFIED" | "USER_VERIFIED" | "USER_DECLARED" | "MANUAL" | "DEMO" | "FIXTURE" | "UNDECLARED";
+export interface Staleness { state: "FRESH" | "STALE" | "NO_TIMESTAMP" | "FUTURE"; age_seconds: number | null; max_age_seconds: number }
+export interface QualityScore { score: number; reasons: string[] }
+/** bid/ask are null when the source gives only a last price (never invented); such a quote is never used for a fill. */
+export interface QuoteRow { instrument_id: string; symbol: string; provider_id: string; bid: string | null; ask: string | null; last_price: string | null; change_pct: string | null; event_timestamp: string;
+  data_quality: Provenance; provenance?: Provenance; is_demo: boolean; source?: string | null; source_timestamp?: string | null; received_timestamp?: string;
+  delivery?: "REALTIME" | "DELAYED" | "SNAPSHOT" | "UNKNOWN"; staleness?: Staleness; quality?: QualityScore; unit?: string | null; fallback_reason?: string | null }
+export interface ProviderHealth { status: string; enabled: boolean; last_success_at: string | null; last_error: string | null; last_error_at: string | null;
+  consecutive_failures: number; next_retry_at: string | null; rate_limited_until: string | null; last_latency_ms: number | null }
+export interface ProviderRow { id: string; name: string; market: "GLOBAL" | "IRAN"; requires_key: boolean; delivery: string; symbols: string[]; docs_url: string | null; terms_url: string | null;
+  attribution: string | null; missing_configuration: string[]; health: ProviderHealth; last_update: string | null; secret_name: string; options: Record<string, unknown> }
 export interface SignalRow { id: string; strategy: string; strategy_id: string; symbol: string; timeframe: string | null; direction: "BUY" | "SELL"; entry_price: string | null; stop_loss: string | null;
   take_profit: string | null; bar_time: string; expiration: string | null; reasons: string[] | null; data_class: string | null }
 export interface NotificationRow { id: string; created_at: string; category: string; severity: "info" | "warning" | "critical"; title: string; body: string | null; read: boolean; telegram: boolean }

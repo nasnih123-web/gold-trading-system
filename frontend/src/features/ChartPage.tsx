@@ -5,7 +5,7 @@ import { Badge, Card, DataTable, Delta, Notice, Segmented, StateView, Tabs } fro
 import { EChart, baseAxis } from "@/design-system/chart";
 import { useMediaQuery } from "@/hooks/useBackend";
 import { useApi } from "@/hooks/useApi";
-import { OfflineNotice, useAccounts, n } from "@/features/common";
+import { OfflineNotice, ProvenanceBadge, QualityBadge, StalenessBadge, useAccounts, n } from "@/features/common";
 import type { DatasetRow, PositionRow, QuoteRow } from "@/services/api";
 
 /**
@@ -84,7 +84,7 @@ export default function ChartPage() {
             {!dsList.length && <option value="">{L("No stored datasets", "دیتاستی ذخیره نشده")}</option>}
             {dsList.map((d) => <option key={d.id} value={d.id}>{`[${d.data_class}] ${d.symbol} ${d.timeframe} · ${d.bar_count} bars · ${d.source_label}`}</option>)}
           </select>
-          {q && <><span className="num text-[18px] font-semibold">{q.last_price}</span>{q.change_pct != null && <Delta v={n(q.change_pct)} pct />}<Badge tone={q.data_quality === "MANUAL" ? "teal" : "warn"}>{q.data_quality}</Badge></>}
+          {q && <><span className="num text-[18px] font-semibold">{q.last_price ?? "—"}</span>{q.change_pct != null && <Delta v={n(q.change_pct)} pct />}<ProvenanceBadge p={q.provenance ?? q.data_quality} /><StalenessBadge q={q} /><QualityBadge q={q} /><span className="text-[11.5px] text-fg-3">{q.source ?? q.provider_id}</span></>}
         </div>
         <Segmented label="Chart type" size="sm" value={kind} onChange={setKind} options={[{ value: "candles", label: L("Candles", "کندل") }, { value: "line", label: L("Line", "خطی") }, { value: "area", label: L("Area", "ناحیه‌ای") }]} />
       </div>
