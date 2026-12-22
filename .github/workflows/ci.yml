@@ -290,7 +290,9 @@ jobs:
           $ver = (Get-Content desktop\src-tauri\tauri.conf.json | ConvertFrom-Json).version
           $head = (python -c "import os;os.chdir('backend');from alembic.config import Config;from alembic.script import ScriptDirectory;print(ScriptDirectory.from_config(Config('alembic.ini')).get_current_head())")
           $rc = Get-ChildItem dist-win\*-setup.exe | Select-Object -First 1
-          pwsh -File scripts\ci\windows_upgrade_test.ps1 -OldSetup $setup100.FullName -NewSetup $rc.FullName -Head $head -ExpectVersion $ver
+          $seed = (Resolve-Path backend\tests\fixtures\v1_0_0\gts_v1.0.0_sqlite.sql).Path
+          $old100 = $setup100.FullName; $new = $rc.FullName
+          pwsh -File scripts\ci\windows_upgrade_test.ps1 -OldSetup $old100 -NewSetup $new -Head $head -ExpectVersion $ver -SeedSql $seed
           if ($LASTEXITCODE -ne 0) { throw "upgrade test failed" }
       - name: Install silently, launch the real app, WebView2 smoke test + screenshots
         shell: pwsh

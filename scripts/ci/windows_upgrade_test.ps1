@@ -2,6 +2,9 @@
 #
 # 1. Install the published v1.0.0 NSIS setup.exe (GitHub pre-release v1.0.0) silently and launch it, so v1.0.0's own
 #    sidecar creates and migrates its SQLite database (schema 0005_v1_trading_core).
+#    With -SeedSql, the database is then replaced by the v1.0.0 fixture database (built by the v1.0.0 code through its
+#    own API: owner, contract spec, paper account, orders, strategies; FIXTURE/DEMO content, see
+#    backend/tests/fixtures/v1_0_0/README.md) and v1.0.0 is started on it once more, so the upgrade carries real rows.
 # 2. Stop it and write a marker row into that database (app_settings, owner user) and record the row counts.
 # 3. Install this build's setup.exe over it silently, check the installed version, launch it, and wait until its sidecar
 #    has migrated the same database to head. Then check: alembic head, marker row kept, no table lost rows.
@@ -11,7 +14,8 @@ param(
   [Parameter(Mandatory)] [string] $OldSetup,
   [Parameter(Mandatory)] [string] $NewSetup,
   [Parameter(Mandatory)] [string] $Head,
-  [Parameter(Mandatory)] [string] $ExpectVersion
+  [Parameter(Mandatory)] [string] $ExpectVersion,
+  [string] $SeedSql = ""
 )
 $ErrorActionPreference = "Stop"
 $data = Join-Path $env:APPDATA "dev.goldtradingsystem.desktop"
@@ -61,6 +65,22 @@ Wait-Revision "0005_v1_trading_core" 90 | Out-Null
 Start-Sleep 5
 Stop-App
 "v1.0.0 created $db (schema 0005_v1_trading_core)"
+
+if ($SeedSql) {
+  "== 1b. seed: v1.0.0 fixture database from $SeedSql"
+  Remove-Item $db, "$db-wal", "$db-shm" -ErrorAction SilentlyContinue
+  Invoke-Py @"
+import sqlite3
+c = sqlite3.connect(r'$db')
+c.executescript(open(r'$SeedSql', encoding='utf-8').read())
+print('seeded, schema', c.execute('select version_num from alembic_version').fetchone()[0])
+"@
+  $app = Start-Process $exe.FullName -PassThru
+  Start-Sleep 20
+  Wait-Revision "0005_v1_trading_core" 30 | Out-Null
+  Stop-App
+  "v1.0.0 started on the seeded database and left it at 0005_v1_trading_core"
+}
 
 "== 2. marker row + row counts"
 $counts = Invoke-Py @"
