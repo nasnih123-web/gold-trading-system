@@ -11,6 +11,9 @@ from app.models.entities import (
     DatasetUpload,
     DatasetUploadChunk,
     EconomicEvent,
+    ForwardDecision,
+    ForwardRun,
+    ForwardTrade,
     FxRate,
     Instrument,
     LedgerEntry,
@@ -35,6 +38,9 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "ForwardDecision",
+    "ForwardRun",
+    "ForwardTrade",
     "ChartDrawing",
     "StrategyGraph",
     "AccountRiskState",

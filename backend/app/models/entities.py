@@ -608,3 +608,109 @@ class StrategyGraph(IdMixin, Base):
     strategy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategy_versions.id"))
     note: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ForwardRun(IdMixin, Base):
+    """Increment 6: one forward test of one strategy version on one symbol / timeframe / data source.
+
+    Everything that defines the run (strategy version + definition hash, symbol, timeframe, data source, cost model,
+    engine version, config hash) is written once at creation and never updated. `cursor_bar_time` is the open time of
+    the last bar the run has processed: a restart resumes after it, so no bar is evaluated twice. mode LIVE evaluates
+    newly closed bars built from provider ticks; mode REPLAY walks a stored dataset and is labelled REPLAY everywhere.
+    """
+
+    __tablename__ = "forward_runs"
+    __table_args__ = (Index("ix_forward_runs_user", "user_id", "created_at"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    mode: Mapped[str] = mapped_column(String(10))  # LIVE | REPLAY
+    status: Mapped[str] = mapped_column(String(12), default="CREATED")  # CREATED | RUNNING | STOPPED | COMPLETED | ERROR
+    strategy_id: Mapped[UUID] = mapped_column(ForeignKey("strategies.id"))
+    strategy_version_id: Mapped[UUID] = mapped_column(ForeignKey("strategy_versions.id"))
+    strategy_version: Mapped[int]
+    strategy_definition_sha256: Mapped[str] = mapped_column(String(64))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    provider_id: Mapped[str | None] = mapped_column(String(40))  # LIVE: provider whose ticks build the bars
+    dataset_id: Mapped[UUID | None] = mapped_column(ForeignKey("market_datasets.id"))  # REPLAY
+    data_source: Mapped[str] = mapped_column(String(200))  # human-readable, e.g. "provider twelvedata" / "dataset <id>"
+    data_class: Mapped[str] = mapped_column(String(20))  # provenance label of the bars (REAL, FIXTURE, DEMO, ...)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"))  # PAPER account positions go to
+    config: Mapped[dict] = mapped_column(JSON)
+    config_sha256: Mapped[str] = mapped_column(String(64))
+    engine_version: Mapped[str] = mapped_column(String(60))
+    initial_equity: Mapped[Decimal]
+    cursor_bar_time: Mapped[datetime | None]
+    state: Mapped[dict] = mapped_column(JSON, default=dict)  # pending action, bars in position; written with the cursor
+    seq: Mapped[int] = mapped_column(default=0)  # number of decisions recorded (next decision gets seq + 1)
+    chain_sha256: Mapped[str] = mapped_column(String(64))  # hash of the latest decision record (genesis = config hash)
+    lock_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None]
+    stopped_at: Mapped[datetime | None]
+    last_step_at: Mapped[datetime | None]
+
+
+class ForwardDecision(IdMixin, Base):
+    """What the strategy decided on one CLOSED bar, recorded when it was decided. One row per (run, bar); the record
+    hash chains every decision to the previous one, so an edited or deleted row is detectable."""
+
+    __tablename__ = "forward_decisions"
+    __table_args__ = (UniqueConstraint("run_id", "bar_time", name="uq_forward_decisions_run_bar"),
+                      UniqueConstraint("run_id", "seq", name="uq_forward_decisions_run_seq"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("forward_runs.id", ondelete="CASCADE"))
+    seq: Mapped[int]
+    bar_time: Mapped[datetime]  # open time of the closed bar
+    bar_close_time: Mapped[datetime]  # = data timestamp: the moment the bar's data was complete
+    bar: Mapped[dict] = mapped_column(JSON)  # o h l c ticks
+    data_source: Mapped[str] = mapped_column(String(200))
+    data_class: Mapped[str] = mapped_column(String(20))
+    action: Mapped[str] = mapped_column(String(20))  # ENTER_LONG ENTER_SHORT EXIT HOLD NONE WARMUP SKIPPED_LATE SKIPPED_INVALID
+    reasons: Mapped[list] = mapped_column(JSON)
+    reference_price: Mapped[Decimal | None]
+    stop_loss: Mapped[Decimal | None]
+    take_profit: Mapped[Decimal | None]
+    decided_at: Mapped[datetime]  # wall clock (LIVE) or replay clock (REPLAY = bar close time)
+    outcome: Mapped[str] = mapped_column(String(20), default="RECORDED")  # RECORDED PENDING EXECUTED REJECTED NOT_EXECUTED
+    outcome_detail: Mapped[str | None] = mapped_column(Text)
+    executed_at: Mapped[datetime | None]
+    order_id: Mapped[UUID | None] = mapped_column(ForeignKey("orders.id"))
+    prev_sha256: Mapped[str] = mapped_column(String(64))
+    record_sha256: Mapped[str] = mapped_column(String(64))
+
+
+class ForwardTrade(IdMixin, Base):
+    """One paper trade opened by a forward run (through the normal paper order path and risk engine) and its result."""
+
+    __tablename__ = "forward_trades"
+    __table_args__ = (UniqueConstraint("entry_decision_id", name="uq_forward_trades_entry_decision"),
+                      Index("ix_forward_trades_run", "run_id", "entry_time"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("forward_runs.id", ondelete="CASCADE"))
+    entry_decision_id: Mapped[UUID] = mapped_column(ForeignKey("forward_decisions.id"))
+    exit_decision_id: Mapped[UUID | None] = mapped_column(ForeignKey("forward_decisions.id"))
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"))
+    position_id: Mapped[UUID] = mapped_column(ForeignKey("positions.id"))
+    side: Mapped[str] = mapped_column(String(4))
+    volume: Mapped[Decimal]
+    status: Mapped[str] = mapped_column(String(10), default="OPEN")  # OPEN | CLOSED
+    entry_time: Mapped[datetime]  # execution timestamp (wall clock LIVE / replay clock REPLAY)
+    entry_price: Mapped[Decimal]
+    entry_reference: Mapped[Decimal]  # close of the signal bar
+    entry_spread: Mapped[Decimal]
+    entry_slippage: Mapped[Decimal]  # adverse distance between the fill and the quoted side price
+    stop_loss: Mapped[Decimal | None]
+    take_profit: Mapped[Decimal | None]
+    exit_time: Mapped[datetime | None]
+    exit_price: Mapped[Decimal | None]
+    exit_spread: Mapped[Decimal | None]
+    exit_slippage: Mapped[Decimal | None]
+    exit_reason: Mapped[str | None] = mapped_column(String(20))
+    gross_pnl: Mapped[Decimal | None]
+    commission: Mapped[Decimal | None]
+    swap: Mapped[Decimal | None]
+    spread_cost: Mapped[Decimal | None]
+    net_pnl: Mapped[Decimal | None]
+    equity_before: Mapped[Decimal]
+    bars_held: Mapped[int] = mapped_column(default=0)
+    record_sha256: Mapped[str | None] = mapped_column(String(64))
