@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 const src = (p: string) => readFileSync(`${process.cwd()}/${p}`, "utf8");
 
 describe("release audit exposure guards", () => {
-  it("never registers the ECharts Lines series (GHSA-fgmj-fm8m-jvvx: XSS in its default tooltip, echarts < 6.1.0)", () => {
+  it("depends on the fixed echarts (>= 6.1.0, GHSA-fgmj-fm8m-jvvx) so no audit exception is needed", () => {
+    const pkg = JSON.parse(src("package.json")) as { dependencies: Record<string, string> };
+    const [major, minor] = pkg.dependencies.echarts.replace(/^[\^~]/, "").split(".").map(Number);
+    expect(major > 6 || (major === 6 && minor >= 1)).toBe(true);
+  });
+
+  it("never registers the ECharts Lines series (defence in depth; GHSA-fgmj-fm8m-jvvx affected its default tooltip)", () => {
     const chart = src("src/design-system/chart.tsx");
     expect(chart).toMatch(/from "echarts\/charts"/);
     expect(chart).not.toMatch(/\bLinesChart\b/);
