@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # Market-data poll (only providers the owner configured with a key are called) and news/calendar poll.
     market_poll_interval_seconds: float = 60.0
     news_poll_interval_seconds: float = 900.0
+    # Increment 6: RUNNING LIVE forward tests are stepped every N seconds (0 = off; off when env=test).
+    forward_process_interval_seconds: float = 30.0
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

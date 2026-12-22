@@ -17,6 +17,7 @@ from app.api.routes import (
     chart,
     datasets,
     execution,
+    forward,
     health,
     instruments,
     market,
@@ -48,6 +49,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         from app.services import news_feed
 
         tasks.append(asyncio.create_task(news_feed.loop(cfg.news_poll_interval_seconds, stop)))
+    if cfg.env != "test" and cfg.forward_process_interval_seconds > 0:
+        from app.services import forward as forward_service
+
+        tasks.append(asyncio.create_task(forward_service.loop(cfg.forward_process_interval_seconds, stop)))
     try:
         yield
     finally:
@@ -76,7 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.private, prefix="/api/v1")
     for r in (market.router, trading.router, strategies.router, backtests.router, instruments.router, instruments.fx_router,
               datasets.router, execution.router, settings.router, ai.router, notifications.router, notifications.audit_router,
-              news.router, chart.router, builder.router):
+              news.router, chart.router, builder.router, forward.router):
         app.include_router(r, prefix="/api/v1", dependencies=auth_dep)
     if cfg.serve_ui and cfg.ui_dist and Path(cfg.ui_dist, "index.html").exists():
         # Web panel mode: the same React build the desktop app uses, served by the API process (same origin).
