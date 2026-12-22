@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Lock, Send } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { usePrefs } from "@/app/prefs";
-import { Badge, Button, Card, DataTable, Delta, Field, Notice, PageHeader, Segmented, StateView, inputCls } from "@/design-system/ui";
+import { Badge, Button, Card, DataTable, Delta, DemoBadge, Field, Notice, PageHeader, Segmented, StateView, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useApi } from "@/hooks/useApi";
 import { apiPost, newIdempotencyKey, type ContractSpecRow, type ExecStatus, type OrderRow, type PlaceOrderResult, type PositionRow, type QuoteRow } from "@/services/api";
@@ -105,7 +105,7 @@ export default function TradingDesk() {
               { key: "s", header: L("Symbol", "نماد"), render: (r) => <b>{r.symbol}</b> }, { key: "d", header: L("Side", "جهت"), render: (r) => <Badge tone={r.side === "BUY" ? "pos" : "neg"}>{r.side}</Badge> },
               { key: "v", header: L("Volume", "حجم"), num: true, render: (r) => r.volume }, { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => r.entry_price },
               { key: "sl", header: "SL", num: true, render: (r) => r.stop_loss ?? "—" }, { key: "tp", header: "TP", num: true, render: (r) => r.take_profit ?? "—" },
-              { key: "p", header: "P&L", num: true, render: (r) => (r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—") }]} /> : <StateView kind="empty" title={L("No open positions", "موقعیت بازی نیست")} />}
+              { key: "p", header: "P&L", num: true, render: (r) => <>{r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—"}{r.demo_derived && <DemoBadge className="ms-1" />}</> }]} /> : <StateView kind="empty" title={L("No open positions", "موقعیت بازی نیست")} />}
           </Card>
           <Card title={L("Order history", "تاریخچه سفارش‌ها")} bodyClass="p-0">
             {(orders.data ?? []).length ? <DataTable caption="Order history" pageSize={6} rowKey={(r) => r.id} rows={orders.data ?? []} columns={[

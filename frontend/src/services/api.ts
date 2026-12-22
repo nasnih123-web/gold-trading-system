@@ -114,7 +114,8 @@ export type DrawdownPolicy = "OVERALL" | "DAILY" | "WEEKLY";
 export interface DrawdownStateRow {
   account_id: string; alias: string;
   equity: { status: "VALID" | "UNVERIFIED"; currency: string; balance: string; equity: string | null; unrealized_pnl: string | null; used_margin: string | null;
-    free_margin: string | null; as_of: string; problems: string[]; open_positions: number };
+    free_margin: string | null; as_of: string; problems: string[]; open_positions: number;
+    provenance?: string | null; demo_derived?: boolean; price_sources?: string[]; provenance_warning?: string | null };
   drawdown: { initialized: boolean; halted: boolean; high_water_mark?: string; hwm_at?: string; day_start_equity?: string; week_start_equity?: string;
     drawdown_pct?: Record<DrawdownPolicy, string> | null; halt_policy?: DrawdownPolicy | null; halt_reason?: string | null; halt_drawdown_pct?: string | null;
     halted_at?: string | null; resumed_at?: string | null; resume_note?: string | null };
@@ -168,11 +169,14 @@ export async function apiDel(path: string): Promise<void> { return apiDelete(pat
 // ---- v1.0: accounts, paper execution, signals, settings, AI, notifications
 export interface AccountRow { id: string; alias: string; account_type: "PAPER" | "MANUAL" | "MT5_DEMO" | "MT5_LIVE" | "IRAN_PLATFORM"; currency: string; broker: string | null;
   account_number_masked: string | null; archived: boolean; balance: string; unrealized_pnl: string | null; equity: string | null;
-  equity_status?: "VALID" | "UNVERIFIED"; equity_problems?: string[]; used_margin?: string | null; free_margin?: string | null; open_positions: number; connection: string; data_source: string; created_at: string }
+  equity_status?: "VALID" | "UNVERIFIED"; equity_problems?: string[]; used_margin?: string | null; free_margin?: string | null; open_positions: number; connection: string; data_source: string; created_at: string;
+  /** Review N7: DEMO when any price behind balance/equity/P&L was a synthetic DEMO quote. */
+  provenance?: string | null; demo_derived?: boolean; price_sources?: string[]; provenance_warning?: string | null }
 export interface OrderRow { id: string; account_id: string; symbol: string; side: "BUY" | "SELL"; order_type: string; volume: string; requested_price: string | null; executed_price: string | null;
   stop_loss: string | null; take_profit: string | null; status: string; mode: string; reason: string | null; idempotency_key: string; position_id: string | null; created_at: string; filled_at: string | null }
 export interface PositionRow { id: string; account_id: string; account_alias?: string; symbol: string; side: "BUY" | "SELL"; volume: string; entry_price: string; stop_loss: string | null; take_profit: string | null;
-  status: "OPEN" | "CLOSED"; mode: string; opened_at: string; closed_at: string | null; close_price: string | null; realized_pnl: string | null; commission: string; close_reason: string | null; unrealized_pnl: string | null }
+  status: "OPEN" | "CLOSED"; mode: string; opened_at: string; closed_at: string | null; close_price: string | null; realized_pnl: string | null; commission: string; close_reason: string | null; unrealized_pnl: string | null;
+  price_provenance?: string | null; demo_derived?: boolean; price_sources?: string[] }
 export interface LedgerRow { id: string; account_id: string; occurred_at: string; entry_type: string; amount: string; currency: string; data_source: string; verification: string;
   reference: string | null; payment_method: string | null; provider: string | null; note: string | null }
 export type Provenance = "REAL" | "PROVIDER_VERIFIED" | "USER_VERIFIED" | "USER_DECLARED" | "MANUAL" | "DEMO" | "FIXTURE" | "UNDECLARED";

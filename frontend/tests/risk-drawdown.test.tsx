@@ -41,4 +41,15 @@ describe("Risk page drawdown panel", () => {
     expect(screen.queryByRole("button", { name: /Resume trading/ })).not.toBeInTheDocument();
     expect(screen.getByText("Trading allowed")).toBeInTheDocument();
   });
+
+  it("flags equity derived from DEMO quotes as DEMO provenance (review N7)", () => {
+    const row: DrawdownStateRow = { ...base, equity: { ...base.equity, provenance: "DEMO", demo_derived: true, price_sources: ["DEMO"] } };
+    wrap(<DrawdownPanelView rows={[row]} onResume={() => undefined} />);
+    expect(screen.getByText("Demo data — not real")).toBeInTheDocument();
+  });
+
+  it("shows no DEMO badge for equity priced from non-DEMO quotes", () => {
+    wrap(<DrawdownPanelView rows={[{ ...base, equity: { ...base.equity, provenance: "MANUAL", demo_derived: false } }]} onResume={() => undefined} />);
+    expect(screen.queryByText("Demo data — not real")).not.toBeInTheDocument();
+  });
 });

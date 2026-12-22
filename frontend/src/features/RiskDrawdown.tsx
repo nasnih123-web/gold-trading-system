@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PauseCircle, PlayCircle, TrendingDown } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { Badge, Button, Card, Notice, inputCls } from "@/design-system/ui";
+import { Badge, Button, Card, DemoBadge, Notice, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
 import { apiGet, apiPost, type DrawdownPolicy, type DrawdownStateRow } from "@/services/api";
@@ -30,6 +30,7 @@ export function DrawdownPanelView({ rows, onResume, busy = false }: { rows: Draw
               <span className="text-[13px] font-semibold">{r.alias}</span>
               {d.halted ? <Badge tone="neg"><PauseCircle size={13} aria-hidden /> {L("HALTED", "متوقف")}</Badge> : <Badge tone="pos">{L("Trading allowed", "معامله مجاز")}</Badge>}
               <Badge tone={eqOk ? "teal" : "warn"}>{eqOk ? L("Equity VALID", "اکوئیتی معتبر") : L("Equity UNVERIFIED", "اکوئیتی تأییدنشده")}</Badge>
+              {r.equity.demo_derived && <DemoBadge />}
             </div>
             <dl className="grid grid-cols-2 gap-2 text-[12px] md:grid-cols-4">
               <div><dt className="text-fg-3">{L("Equity", "اکوئیتی")}</dt><dd className="num" dir="ltr">{r.equity.equity ?? "—"} {r.equity.currency}</dd></div>
