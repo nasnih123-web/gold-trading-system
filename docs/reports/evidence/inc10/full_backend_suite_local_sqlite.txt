@@ -1,0 +1,52 @@
+# Full backend suite, local Linux aarch64 sandbox, Python 3.12, venv installed with: uv pip install --require-hashes -r backend/requirements-dev.lock
+# head: 8077e00 (code identical to 20d1db4; later commits are docs only). Run as 6 parallel shards of the 30 test files; PostgreSQL-marked tests skip here (no local PostgreSQL binaries) and run in CI.
+## shard 0: tests/test_api.py tests/test_inc01_risk_engine.py tests/test_inc05_builder.py tests/test_inc09_security.py tests/test_phase1_api.py 
+..........................s............................................. [ 79%]
+...................                                                      [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+90 passed, 1 skipped, 4 warnings in 37.42s
+## shard 1: tests/test_backtest.py tests/test_inc02_market_data.py tests/test_inc06_forward.py tests/test_inc10_release.py tests/test_postgres.py 
+......................................................ssssssssssssssssss [ 84%]
+sssssssssssss                                                            [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+54 passed, 31 skipped, 4 warnings in 34.41s
+## shard 2: tests/test_contract_and_leakage.py tests/test_inc03_news.py tests/test_inc06_postgres.py tests/test_inc10_upgrade_v100.py tests/test_v1_auth_ai.py 
+.......................sssssssss.s.........                              [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+tests/test_inc03_news.py::test_migration_0008_on_sqlite_upgrade_downgrade
+tests/test_inc03_news.py::test_migration_0008_on_sqlite_upgrade_downgrade
+tests/test_inc03_news.py::test_migration_0008_on_sqlite_upgrade_downgrade
+33 passed, 10 skipped, 4 warnings in 15.70s
+## shard 3: tests/test_contracts_and_safety.py tests/test_inc04_05_postgres.py tests/test_inc07_mt5.py tests/test_lookahead_property.py tests/test_v1_paper_execution.py 
+........ssssssss........................................................ [ 40%]
+........................................................................ [ 80%]
+....................................                                     [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+172 passed, 8 skipped, 1 warning in 18.88s
+## shard 4: tests/test_datasets_repro.py tests/test_inc04_chart_api.py tests/test_inc08_live_readiness.py tests/test_metrics_and_db.py tests/test_v1_specs_currency.py 
+......................................s........                          [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+46 passed, 1 skipped, 7 warnings in 16.61s
+## shard 5: tests/test_engine_v15.py tests/test_inc04_smc.py tests/test_inc09_migration.py tests/test_owner_race.py tests/test_v1_strategies_signals.py 
+.............................................s......                     [100%]
+=============================== warnings summary ===============================
+../../venvlock/lib/python3.12/site-packages/fastapi/testclient.py:1
+51 passed, 1 skipped, 1 warning in 9.55s
+TOTAL: 446 passed, 52 skipped, 0 failed

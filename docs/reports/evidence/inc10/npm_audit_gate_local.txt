@@ -1,0 +1,2 @@
+ALLOWED  GHSA-fgmj-fm8m-jvvx echarts (moderate) - XSS only in the Lines series default tooltip. The app registers Bar, Candlestick, Line, Pie, Scatter and Heatmap charts only (frontend/src/design-system/chart.tsx); LinesChart is never registered, guarded by frontend/tests/release-audit.test.ts. Upgrade to echarts 6 is a major-version change left OPEN.
+1 advisories, 0 not accepted

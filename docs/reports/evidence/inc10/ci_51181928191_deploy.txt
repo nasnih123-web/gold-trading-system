@@ -1,0 +1,21 @@
+# CI run 51181928191 (head d0733f7), job deploy 158078390121 — excerpts
+2026-12-22T22:06:22.3722853Z  Container gts-postgres-1 Healthy 
+2026-12-22T22:06:23.0062559Z  Container gts-postgres-1 Healthy 
+2026-12-22T22:06:23.0062988Z  Container gts-postgres-1 Healthy 
+2026-12-22T22:06:30.6646226Z  Container gts-backend-1 Healthy 
+2026-12-22T22:06:31.3289563Z  Container gts-caddy-1 Healthy 
+2026-12-22T22:06:31.3289919Z  Container gts-postgres-1 Healthy 
+2026-12-22T22:06:31.3291408Z  Container gts-backend-1 Healthy 
+2026-12-22T22:06:31.3292570Z  Container gts-scheduler-1 Healthy 
+2026-12-22T22:06:31.4757328Z curl $R -skf https://gts.test/api/v1/health/ready | tee ready.json; grep -q '"ready"' ready.json
+2026-12-22T22:06:31.4763430Z except e.HTTPError as x: assert x.code == 400 and b'TLS_REQUIRED' in x.read(), x.code; print('plain HTTP refused: 400 TLS_REQUIRED')"
+2026-12-22T22:06:31.4995409Z + grep -q '"ready"' ready.json
+2026-12-22T22:06:31.5183732Z {"status":"ready","schema":"0013_user_secrets"}HTTP/2 200 
+2026-12-22T22:06:31.7045751Z + docker compose -f docker-compose.prod.yml exec -T backend python -c $'import urllib.request as u, urllib.error as e\ntry: u.urlopen(\'http://127.0.0.1:8765/api/v1/strategies\'); raise SystemExit(\'plain http accepted\')\nexcept e.HTTPError as x: assert x.code == 400 an
+2026-12-22T22:06:31.9990812Z plain HTTP refused: 400 TLS_REQUIRED
+2026-12-22T22:06:32.1275658Z uid=10001(gts) gid=10001(gts) groups=10001(gts)
+2026-12-22T22:06:32.1353634Z echo "source=$a restored=$b"; test -n "$a" && test "$a" = "$b"
+2026-12-22T22:06:33.0881721Z source=0013_user_secrets restored=0013_user_secrets
+2026-12-22T22:06:33.0922325Z docker compose -f docker-compose.prod.yml logs scheduler | grep -q "Application shutdown complete"
+2026-12-22T22:06:33.8031051Z backend-1    | INFO:     Application shutdown complete.
+2026-12-22T22:06:33.8032067Z backend-1    | INFO:     Application shutdown complete.

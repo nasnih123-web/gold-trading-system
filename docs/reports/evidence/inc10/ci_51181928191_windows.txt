@@ -1,0 +1,37 @@
+# CI run 51181928191 (head d0733f7), job windows 158078389271 — excerpts
+2026-12-22T22:08:25.6151307Z 446 passed, 52 skipped, 16 warnings in 81.80s (0:01:21)
+2026-12-22T22:09:58.1792115Z  Test Files  15 passed (15)
+2026-12-22T22:09:58.1795198Z       Tests  85 passed (85)
+2026-12-22T22:10:39.6477617Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-22T22:10:39.6632682Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-22T22:10:40.7921048Z test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+2026-12-22T22:14:28.3357511Z 9634b0006f68cdcaa9cc22849e542a48520de58c42c54f1739a33f7bfa4a23c7  50463828  Gold Trading System_1.1.0-rc.1_x64_en-US.msi
+2026-12-22T22:14:28.3894348Z fb2e715ba07f8c113430624528ad62cb444c27c7190659e453298df5aff5a84f  40633570  Gold Trading System_1.1.0-rc.1_x64-setup.exe
+2026-12-22T22:14:28.4552738Z a9c41d4ff3772dcda8e2af297ae5b09275b9dc3a7ac2979957da99604d5ee4da  49149593  GoldTradingSystem_1.1.0-rc.1_x64_portable.zip
+2026-12-22T22:14:38.1219008Z python ..\..\scripts\release\licenses.py cargo "$env:RUNNER_TEMP\cargo-metadata.json" | Set-Content -Encoding utf8 "$($out.FullName)\licenses-rust.md"
+2026-12-22T22:14:38.1219962Z if ($LASTEXITCODE -ne 0) { Get-Content "$($out.FullName)\licenses-rust.md" -Tail 5; throw "undeclared Rust license" }
+2026-12-22T22:14:38.1220624Z Get-Content "$($out.FullName)\licenses-rust.md" -TotalCount 20
+2026-12-22T22:14:38.1221122Z cargo cyclonedx --format json --override-filename sbom-rust.cdx
+2026-12-22T22:14:38.1221547Z Copy-Item sbom-rust.cdx.json $out
+2026-12-22T22:14:50.9093312Z # cargo dependency licenses (454 packages, from `D:\a\_temp\cargo-metadata.json`)
+2026-12-22T22:14:51.4560547Z 4d25fe6262a5acc2421eb68af0acb141981224f773a1bf10834fd07d618953d5  licenses-rust.md
+2026-12-22T22:14:51.4572151Z d98d57a2c8cc343f476bfb89bb017e817ab5cec65573269e36b6383fb0631c00  sbom-rust.cdx.json
+2026-12-22T22:14:52.8901665Z "v1.0.0 setup.exe sha256 $h matches the v1.0.0 release SHA256SUMS.txt"
+2026-12-22T22:14:58.7945175Z v1.0.0 setup.exe sha256 def2103bdad8ecda9e61ecc0230f1a62a60bf79a1467b6fea4f79cccc11fac23 matches the v1.0.0 release SHA256SUMS.txt
+2026-12-22T22:15:05.2155807Z installed: Gold Trading System 1.0.0
+2026-12-22T22:15:23.6142585Z seeded, schema 0005_v1_trading_core
+2026-12-22T22:15:46.6744933Z v1.0.0 started on the seeded database and left it at 0005_v1_trading_core
+2026-12-22T22:15:46.6746219Z == 2. marker row + row counts
+2026-12-22T22:15:46.7505288Z v1.0.0 row counts: {"ai_requests": 0, "app_settings": 2, "audit_logs": 11, "backtest_runs": 1, "contract_specs": 1, "fx_rates": 0, "instruments": 1, "ledger_entries": 2, "market_candles": 600, "market_datasets": 1, "market_ticks": 0, "notifications": 3, "orders": 2, "positions": 2, "risk_configurations": 1, "strategies": 3, "strategy_versions": 4, "trading_accounts": 1, "trading_signals": 0, "user_sessions": 0, "users": 1, "walkforward_runs": 0}
+2026-12-22T22:15:51.7614058Z installed: Gold Trading System 1.1.0-rc.1
+2026-12-22T22:15:51.8125688Z exe: C:\Users\runneradmin\AppData\Local\Gold Trading System\gold-trading-system.exe  FileVersion=1.1.0-rc.1  ProductVersion=1.1.0-rc.1
+2026-12-22T22:16:03.1261272Z UPGRADE OK: schema 0013_user_secrets, marker kept, 22 v1.0.0 tables kept all rows (636 rows)
+2026-12-22T22:16:03.1919927Z "Installed: $($exe.FullName)"
+2026-12-22T22:16:03.1943185Z "sidecar processes while app runs: $($tree.Count)"
+2026-12-22T22:16:03.1944370Z "sidecar processes after kill: $((Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'gts-backend.exe' }).Count)"
+2026-12-22T22:16:08.8929780Z Installed: C:\Users\runneradmin\AppData\Local\Gold Trading System\gold-trading-system.exe
+2026-12-22T22:17:20.9166217Z sidecar processes while app runs: 1
+2026-12-22T22:17:23.9617008Z sidecar processes after kill: 0
+2026-12-22T22:17:30.1892310Z uninstalling Gold Trading System 1.1.0-rc.1: "C:\Users\runneradmin\AppData\Local\Gold Trading System\uninstall.exe"
+2026-12-22T22:17:31.2733438Z user data after silent uninstall: kept (C:\Users\runneradmin\AppData\Roaming\dev.goldtradingsystem.desktop\gts.db)
+2026-12-22T22:17:31.2735388Z UNINSTALL OK: program files, uninstall entry and processes removed

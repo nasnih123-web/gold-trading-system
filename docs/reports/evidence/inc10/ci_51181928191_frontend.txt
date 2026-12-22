@@ -1,0 +1,13 @@
+# CI run 51181928191 (head d0733f7), job frontend 158078390224 — excerpts
+2026-12-22T22:06:03.8161092Z ALLOWED  GHSA-fgmj-fm8m-jvvx echarts (moderate) - XSS only in the Lines series default tooltip. The app registers Bar, Candlestick, Line, Pie, Scatter and Heatmap charts only (frontend/src/design-system/chart.tsx); LinesChart is never registered, guarded by frontend/test
+2026-12-22T22:06:03.8163109Z 1 advisories, 0 not accepted
+2026-12-22T22:06:18.1785177Z  Test Files  15 passed (15)
+2026-12-22T22:06:18.1785939Z       Tests  85 passed (85)
+2026-12-22T22:06:23.4014347Z ✓ built in 635ms
+2026-12-22T22:06:23.4365571Z ##[group]Run if grep -rIl -E "modelcontextprotocol|McpServer|StdioServerTransport" dist; then echo "MCP code found in dist"; exit 1; fi
+2026-12-22T22:06:23.4366400Z if grep -rIl -E "modelcontextprotocol|McpServer|StdioServerTransport" dist; then echo "MCP code found in dist"; exit 1; fi
+2026-12-22T22:06:23.4366895Z echo "dist: no MCP server code"
+2026-12-22T22:06:23.4624134Z dist: no MCP server code
+2026-12-22T22:06:24.7054030Z # npm dependency licenses (43 packages, from `package-lock.json`)
+2026-12-22T22:06:24.7171976Z d588a0d87ff2871b2d5293bfd1a1f824d5086c952f1a14ead55d42ebfac56ca3  licenses-npm.md
+2026-12-22T22:06:24.7174067Z b5f9785f8f0dbb7c85c3c59c9e6a96128da2b7e0f9875c73733d6a533be9c507  sbom-npm.cdx.json
