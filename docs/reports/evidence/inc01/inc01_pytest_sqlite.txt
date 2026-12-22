@@ -1,0 +1,49 @@
+......................................................................s. [ 25%]
+........................................................................ [ 51%]
+........................................................................ [ 77%]
+..............ssssssssssssssssssssssssss........................         [100%]
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/work/gts/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+tests/test_inc01_risk_engine.py::test_migration_0006_on_sqlite_upgrade_downgrade
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+tests/test_v1_specs_currency.py::test_migration_maps_verified_to_user_verified
+  /workspace/work/gts/venv/lib/python3.12/site-packages/alembic/config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_inc01_risk_engine.py:439: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_datasets_repro.py:70: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_datasets_repro.py:52: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_datasets_repro.py:98: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_datasets_repro.py:109: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:289: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:234: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:157: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:116: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:336: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:316: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:358: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:404: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:369: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:385: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:273: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:132: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_inc01_risk_engine.py:346: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_phase1_api.py:6: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_paper_execution.py:78: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_paper_execution.py:93: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_paper_execution.py:21: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_paper_execution.py:54: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_specs_currency.py:32: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_strategies_signals.py:26: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_strategies_signals.py:55: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+SKIPPED [1] tests/test_v1_strategies_signals.py:81: GTS_TEST_PG_URL not set (PostgreSQL tests run in CI)
+253 passed, 27 skipped, 7 warnings in 13.19s
+rc=0
