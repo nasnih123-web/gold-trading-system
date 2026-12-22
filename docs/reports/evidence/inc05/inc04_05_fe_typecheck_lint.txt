@@ -1,0 +1,8 @@
+
+> gts-frontend@0.0.1 typecheck
+> tsc --noEmit -p .
+
+
+> gts-frontend@0.0.1 lint
+> eslint src
+
