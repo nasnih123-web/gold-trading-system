@@ -107,10 +107,10 @@ jobs:
       - name: Write a throwaway .env (CI only)
         run: |
           {
-            echo "GTS_DOMAIN=localhost"; echo "GTS_TLS=internal"
+            echo "GTS_DOMAIN=gts.test"; echo "GTS_TLS=internal"
             echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
             echo "GTS_DATA_ENCRYPTION_KEY=$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
-            echo 'GTS_CORS_ORIGINS=["https://localhost"]'
+            echo 'GTS_CORS_ORIGINS=["https://gts.test"]'
           } > .env
       - name: docker compose config + build + up (wait for health)
         run: |
@@ -120,16 +120,17 @@ jobs:
       - name: TLS, redirect, headers, auth, TLS refusal without proxy
         run: |
           set -x
-          curl -skf https://localhost/api/v1/health/ready | tee ready.json; grep -q '"ready"' ready.json
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/v1/health/live)" = "308"
-          curl -sk -D h.txt -o /dev/null https://localhost/api/v1/health/live; cat h.txt
+          R="--resolve gts.test:443:127.0.0.1 --resolve gts.test:80:127.0.0.1"
+          curl $R -skf https://gts.test/api/v1/health/ready | tee ready.json; grep -q '"ready"' ready.json
+          test "$(curl $R -s -o /dev/null -w '%{http_code}' http://gts.test/api/v1/health/live)" = "308"
+          curl $R -sk -D h.txt -o /dev/null https://gts.test/api/v1/health/live; cat h.txt
           grep -qi '^strict-transport-security: max-age=31536000' h.txt
           grep -qi "^content-security-policy: default-src 'none'" h.txt
           grep -qi '^x-frame-options: DENY' h.txt
-          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/strategies)" = "401"
-          test "$(curl -sk -o /dev/null -w '%{http_code}' -H 'X-GTS-Token: anything' https://localhost/api/v1/strategies)" = "401"
-          curl -skf https://localhost/ -o index.html; grep -qi '<div id="root"' index.html
-          curl -sk -D ui.txt -o /dev/null https://localhost/; grep -qi "^content-security-policy: default-src 'self'" ui.txt
+          test "$(curl $R -sk -o /dev/null -w '%{http_code}' https://gts.test/api/v1/strategies)" = "401"
+          test "$(curl $R -sk -o /dev/null -w '%{http_code}' -H 'X-GTS-Token: anything' https://gts.test/api/v1/strategies)" = "401"
+          curl $R -skf https://gts.test/ -o index.html; grep -qi '<div id="root"' index.html
+          curl $R -sk -D ui.txt -o /dev/null https://gts.test/; grep -qi "^content-security-policy: default-src 'self'" ui.txt
           docker compose -f docker-compose.prod.yml exec -T backend python -c "import urllib.request as u, urllib.error as e
           try: u.urlopen('http://127.0.0.1:8765/api/v1/strategies'); raise SystemExit('plain http accepted')
           except e.HTTPError as x: assert x.code == 400 and b'TLS_REQUIRED' in x.read(), x.code; print('plain HTTP refused: 400 TLS_REQUIRED')"
