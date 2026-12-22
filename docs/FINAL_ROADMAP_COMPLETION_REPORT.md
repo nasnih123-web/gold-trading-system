@@ -3,14 +3,16 @@
 Date 2026-12-23 · Branch [`feature/roadmap-completion`](https://github.com/nasnih123-web/gold-trading-system/tree/feature/roadmap-completion)
 · Pull request: [#1](https://github.com/nasnih123-web/gold-trading-system/pull/1) (draft, owner review required, **not merged**) · Release candidate **1.1.0-rc.1** (no tag, no release)
 
+**Independent review (§16):** done on head `51de2ef` — verdict CHANGES REQUESTED (B1 cross-tenant strategy-version access, B2 owner decisions recorded without approval, 9 non-blocking findings). Every finding, its fix commit and status: [`docs/reports/REVIEW_FIXES.md`](reports/REVIEW_FIXES.md). The sections below are updated for those fixes.
+
 Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · OPEN · BLOCKED · NOT TESTED · OWNER DECISION**.
 
 ## 0. Honest summary
 
 - All eleven increments (0–10) were implemented on the feature branch in 58 small commits before the report commits, each pushed on its
   own after a gitleaks scan; `main` was never touched, nothing was merged, tagged or released.
-- CI is green on all five jobs (run [51181928191](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51181928191), `d0733f7`; the run on the final head is linked in the PR): backend (SQLite **446 passed, 52 skipped**, PostgreSQL 17 **52 passed**, Alembic
-  up/check/down/up, backup/restore, pip-audit), frontend (**85 passed (15 files)**, build, npm audit gate, screenshots), deploy stack
+- CI on the review-fix code head `0907087` (workflow_dispatch [51195492558](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51195492558); the run on the final report head is linked in the PR): backend (SQLite **464 passed, 52 skipped**, PostgreSQL 17 **52 passed**, Alembic
+  up/check/down/up, backup/restore, pip-audit "No known vulnerabilities found"), frontend (**88 passed (15 files)**, build, npm audit gate "0 advisories, 0 not accepted" — no exception), deploy stack
   smoke test, and Windows (backend tests, sidecar, `cargo test` 3 passed, `tauri build` NSIS + MSI + ZIP, install,
   upgrade from the published v1.0.0 installer, WebView2 smoke test, uninstall).
 - **Live trading stays locked.** No broker adapter exists; the Live Safety Gate reports `LIVE_ADAPTER_NOT_INCLUDED`
@@ -19,7 +21,8 @@ Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · O
   no broker, no market-data / news / AI provider, no MT5 terminal. Every provider stays `NOT_CONFIGURED` until the owner
   chooses one. Windows behaviour is verified on the GitHub Actions runner only (CI-VERIFIED). Simulators, fake modules
   and FIXTURE data are labelled as such and are not presented as real connections.
-- The independent read-only review required by mission §16 has **not** been done yet; it must precede any merge.
+- The independent read-only review required by mission §16 was done (CHANGES REQUESTED) and its findings were fixed
+  ([REVIEW_FIXES](reports/REVIEW_FIXES.md)); merge still needs the owner's review and approval.
 
 ## 1. Baseline
 
@@ -28,8 +31,8 @@ Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · O
 | Repository | https://github.com/nasnih123-web/gold-trading-system |
 | Baseline commit (`main`, unchanged at the end) | `6972943a69d57d0590a511cae0ab3428077cff94` (tag `v1.0.0`, CI 50940228750 / 50940246825 green) |
 | Baseline tests | backend 232 passed / 13 skipped (SQLite), 13 on PostgreSQL; frontend 52; Rust 3 |
-| Final head | `feature/roadmap-completion` HEAD (code last changed in `113a538`; later commits are reports / docs); code-verifying CI run 51181928191 on `d0733f7` |
-| Diff vs `main` | 283 files changed, 44194 insertions(+), 600 deletions(-) |
+| Final head | `feature/roadmap-completion` HEAD. Reviewed head `51de2ef` (CI [51185034107](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51185034107) dispatch, [51185049870](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51185049870) pull_request, both green). Review fixes: code/evidence last changed in `0907087` (CI [51195492558](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51195492558)); later commits are report-only |
+| Diff vs `main` | 289 files changed, 44977 insertions(+), 627 deletions(-) (before the report commit) |
 
 ## 2. Status of each phase
 
@@ -44,7 +47,7 @@ Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · O
 | 6 Forward testing (§8) | FIXED / BLOCKED (live data) | LIVE + REPLAY runs, hash-chained decisions, restart-safe, separate report; LIVE exercised on FIXTURE ticks only | [INCREMENT_06](reports/INCREMENT_06_FORWARD_TESTING.md) |
 | 7 MT5 (§9) | FIXED (fake) / BLOCKED (real demo) | Connector rewrite tested against a FIXTURE fake module; real read-only demo test BLOCKED (no terminal / demo account) | [INCREMENT_07](reports/INCREMENT_07_MT5.md) |
 | 8 Phase-3 readiness (§10) | PASS (simulator) / BLOCKED (broker) | Adapter contract, lifecycle with UNKNOWN, coordinator, reconciliation, Live Safety Gate, owner approval; live LOCKED | [INCREMENT_08](reports/INCREMENT_08_LIVE_READINESS.md) |
-| 9 Cloud & multi-user (§11) | FIXED / CI-VERIFIED / OWNER DECISION (hosting) | Argon2id, sessions, MFA, rate limits, cloud rules, headers/CSP, RBAC + tenant tests, audit triggers, secret store, prod stack smoke test; nothing deployed | [INCREMENT_09](reports/INCREMENT_09_CLOUD.md) |
+| 9 Cloud & multi-user (§11) | FIXED / CI-VERIFIED / OWNER DECISION (hosting) | Argon2id, sessions, MFA, rate limits, cloud rules, headers/CSP, RBAC tests over every route, tenant tests over every route taking a resource ID (after review B1), audit triggers, secret store, prod stack smoke test; nothing deployed | [INCREMENT_09](reports/INCREMENT_09_CLOUD.md) |
 | 10 Release readiness (§12) | CI-VERIFIED / NOT TESTED (GPU, real PC) / OWNER DECISION (signing, license) | Version 1.1.0-rc.1, hash locks, audits, SBOMs, installer upgrade/uninstall tests, docs, this report, draft PR | [INCREMENT_10](reports/INCREMENT_10_RELEASE.md) |
 
 Every individual roadmap item with its status and evidence is listed in **Appendix A** (generated from the
@@ -54,19 +57,19 @@ increment reports).
 
 | Suite | Baseline (v1.0.0) | Final | Where |
 |---|---|---|---|
-| Backend pytest, SQLite | 232 passed, 13 skipped | **446 passed, 52 skipped**, 0 failed | CI 51181928191 (Linux + Windows), local sandbox (`evidence/inc10/full_backend_suite_local_sqlite.txt`) |
-| Backend pytest, PostgreSQL 17 (`-m postgres`) | 13 passed | **52 passed**, 0 failed | CI 51181928191 |
+| Backend pytest, SQLite | 232 passed, 13 skipped | **464 passed, 52 skipped**, 0 failed (446 / 52 on the reviewed head) | CI 51195492558 (Linux + Windows), local sandbox |
+| Backend pytest, PostgreSQL 17 (`-m postgres`) | 13 passed | **52 passed**, 0 failed | CI 51195492558 |
 | Alembic upgrade / check / downgrade / upgrade (PostgreSQL 17) | PASS | PASS | CI |
 | Upgrade of a real v1.0.0 database (0005 → 0013) | — | PASS SQLite + PostgreSQL; plus installer upgrade on Windows | `test_inc10_upgrade_v100.py`, CI windows |
-| ruff / mypy | PASS (81 files) | PASS (122 files) | CI + local |
-| Frontend vitest | 52 | **85 passed (15 files)** | CI |
+| ruff / mypy | PASS (81 files) | PASS (123 files) | CI + local |
+| Frontend vitest | 52 | **88 passed (15 files)** (85 on the reviewed head) | CI |
 | Frontend typecheck / ESLint / build / Playwright screenshots | PASS | PASS | CI |
 | Rust `cargo test --locked` | 3 | **3 passed** | CI windows |
 | Skipped tests | 13 | 52 — all are the PostgreSQL-only tests, which run (and pass) in the PostgreSQL step | — |
 | Failed tests | 0 | 0 on the final head | — |
 
 Test growth per increment (backend SQLite): Inc 1 253/27 · Inc 2 274/30 · Inc 3 288/32 · Inc 4–5 361/40 · Inc 6–7 393/49 ·
-Inc 8–9 441/51 · Inc 10 446/52.
+Inc 8–9 441/51 · Inc 10 446/52 · review fixes 464/52.
 
 ## 4. Errors and regressions found during the mission
 
@@ -77,8 +80,10 @@ Inc 8–9 441/51 · Inc 10 446/52.
 | Inc 7 | MT5 reported CONNECTED when `account_info()` returned None; terminal link leaked | FIXED |
 | Inc 9 | XSS in the code highlighter tokenizer | FIXED (`0b0bd51`) |
 | Inc 9 | CI deploy job: cloud mode correctly refused a loopback CORS origin (run 51024954624 failed, then cancelled) | FIXED (`eea1680`, run 51025565460 green) |
-| Inc 10 | npm advisories: MCP server SDK (via the glass renderer) and ECharts Lines tooltip | FIXED by override / accepted exception (#74, #75) |
+| Inc 10 | npm advisories: MCP server SDK (via the glass renderer) and ECharts Lines tooltip | MCP: FIXED by override (#75). ECharts: first covered by an exception wrongly recorded as owner-accepted (review B2); now FIXED by echarts 6.1.0, no exception (#74) |
 | Inc 10 | First installer-upgrade run carried only a CI marker row because v1.0.0 had not created its owner yet | FIXED: test now seeds the real v1.0.0 fixture DB (`d0733f7`) |
+| Review | B1: `/backtests`, `/backtests/walk-forward`, `/signals/scan` used another user's strategy version; order `strategy_id` unchecked | FIXED (`014f5fb`, systematic test `599ade0`) |
+| Review | N1 coordinator without Live Safety Gate · N2 MT5 `assert` guard · N3 TLS off in cloud production · N4 unsafe 0012 downgrade · N6 empty pip-audit evidence · N7 DEMO-derived equity not flagged | FIXED ([REVIEW_FIXES](reports/REVIEW_FIXES.md)) |
 | — | No regression of v1.0.0 behaviour found: every pre-existing test still passes | PASS |
 
 ## 5. Open issues (not fixed)
@@ -87,9 +92,8 @@ From `KNOWN_ISSUES.md` (full list there): no provider connected (#35, #44–#47,
 (#41); chunked upload not in the UI (#48); rule-schema nesting (#49); SMC on real data (#50); fixed-UTC sessions (#51);
 chart drag (#52); forward-test limits (#55–#58); MT5 single account per process (#59); no broker adapter (#61–#64);
 auth extras (MFA recovery codes, e-mail reset, WebAuthn, #65); no organisation model (#66); monitoring (#67);
-deployment (#68–#69); fixed-window rate limit (#70); audit trigger note (#71); MSI upgrade untested (#73); ECharts 6
-upgrade (#74); upstream MCP dependency (#75); RustSec audit not run (#77); English-only backend messages (#16);
-`freezePrototype` off (#33); independent review pending (#80).
+deployment (#68–#69); fixed-window rate limit (#70); audit trigger note (#71); MSI version (OWNER DECISION) and MSI upgrade untested (#73); upstream MCP dependency (#75); RustSec audit not run (#77); English-only backend messages (#16);
+`freezePrototype` off (#33); admin scope across users (#81); evidence size (#82).
 
 ## 6. Not tested (and why)
 
@@ -109,17 +113,20 @@ upgrade (#74); upstream MCP dependency (#75); RustSec audit not run (#77); Engli
 
 PASS / CI-VERIFIED: Argon2id + rehash, session expiry / rotation / revocation, TOTP MFA, bounded login rate limits
 (memory or DB), owner token disabled in cloud mode, env secrets local-only, TLS enforcement + HSTS, CSP and security
-headers, CORS allowlist validation, append-only audit (ORM guard + DB triggers), log redaction, RBAC and tenant
-isolation tests over every route, encrypted per-user secret store, prompt-injection containment for news / AI, no
+headers, CORS allowlist validation (and TLS cannot be turned off in cloud production), append-only audit (ORM guard +
+DB triggers), log redaction, authentication and viewer-RBAC tests over every route, tenant-isolation tests over every
+route that takes a resource ID (coverage enforced by route enumeration; added after review finding B1, which found
+cross-tenant strategy-version access on three routes, now fixed), encrypted per-user secret store, prompt-injection containment for news / AI, no
 eval/exec in the strategy compiler, MQL5/Pine never executed, live lock with no environment bypass, gitleaks before
 every push (one documented false positive: the public RFC 6238 test seed, `.gitleaksignore`), pip-audit clean, npm
-audit gate (1 accepted, reasoned exception). OPEN: MFA recovery codes / e-mail reset / WebAuthn (#65), RustSec (#77),
-independent review (#80), external pen test. Details: `docs/SECURITY.md`, `docs/reports/INCREMENT_09_CLOUD.md`.
+audit gate clean with no exception (echarts 6.1.0; exceptions only count with the owner's recorded approval), Live
+Safety Gate enforced inside the execution coordinator. OPEN: MFA recovery codes / e-mail reset / WebAuthn (#65), RustSec (#77),
+admin scope across users (#81), external pen test. Details: `docs/SECURITY.md`, `docs/reports/INCREMENT_09_CLOUD.md`.
 
 ## 8. Release status
 
-`1.1.0-rc.1` release candidate (MSI ProductVersion `1.1.0.1`). Installers are CI artifacts of run 51181928191
-(retained 90 days), **unsigned**, **not tagged, not released**. SBOMs (CycloneDX) and license inventories for Python,
+`1.1.0-rc.1` release candidate (MSI ProductVersion `1.1.0.1` — the agent's proposal, **OWNER DECISION pending**, #73). Installers are CI artifacts
+(retained 90 days; the table below is run 51181928191, later runs such as 51195492558 rebuild them with other hashes), **unsigned**, **not tagged, not released**. SBOMs (CycloneDX) and license inventories for Python,
 npm and Rust are CI artifacts. Release notes EN + FA, CHANGELOG, migration notes, install, backup/restore and security
 docs are in the repo.
 
@@ -149,7 +156,7 @@ PostgreSQL 17 in CI; real v1.0.0 databases upgrade in place):
 | `0012_cloud_security` | `auth_rate_limits`; `users` + password_changed_at / TOTP columns; `user_sessions` + last_seen / ip / user agent / revoke reason / mfa; `orders.user_id` (backfilled) + unique (user_id, idempotency_key); audit_logs append-only triggers |
 | `0013_user_secrets` | encrypted per-user secret store |
 
-## 10. Owner decisions (consolidated — none was made on the owner's behalf)
+## 10. Owner decisions (consolidated — all pending; none is recorded as made by the owner)
 
 | # | Decision | Options / research | Current default in code |
 |---|---|---|---|
@@ -169,10 +176,10 @@ PostgreSQL 17 in CI; real v1.0.0 databases upgrade in place):
 | 14 | **Project license** incl. third-party notice naming **psycopg / psycopg-binary (LGPL-3.0-only)** shipped in the sidecar | `docs/research/LICENSE_OPTIONS.md`; inventories in CI artifacts | no LICENSE file (all rights reserved) |
 | 15 | **Cloud host, domain, backup policy** (off-site, PITR) | `docs/research/CLOUD_HOSTING_OPTIONS.md`, `docs/DEPLOYMENT.md` | nothing deployed |
 | 16 | **Organisation / multi-customer model** | #66 | tenant = user; admin is global |
-| 17 | **MSI version scheme** | #73 | owner accepted `1.1.0.1` for 1.1.0-rc.1; a final release needs MSI > 1.1.0.1 |
-| 18 | **ECharts advisory exception** | #74 | owner accepted until 2027-03-31; echarts 6 upgrade later |
+| 17 | **MSI version scheme** | #73 | **OWNER DECISION (pending).** Built as `1.1.0.1` for 1.1.0-rc.1 (proposal; Windows Installer needs digits); a final release needs MSI > 1.1.0.1. An earlier version of this report wrongly said the owner had accepted it (review B2) |
+| 18 | ~~ECharts advisory exception~~ | #74 | **No decision needed:** echarts upgraded to 6.1.0 (fixed), exception removed. An earlier version of this report wrongly said the owner had accepted an exception (review B2) |
 | 19 | Light-theme colour adjustments for WCAG AA | #3 | darkened values in use |
-| 20 | Tag / GitHub release of 1.1.0, merge of the PR | after the independent review (§16) | none |
+| 20 | Tag / GitHub release of 1.1.0, merge of the PR | independent review done, findings fixed (REVIEW_FIXES) | none |
 
 ## 11. CI runs (workflow_dispatch on `feature/roadmap-completion` unless noted)
 
@@ -193,7 +200,10 @@ PostgreSQL 17 in CI; real v1.0.0 databases upgrade in place):
 | [51025565460](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51025565460) | `eea1680` | Inc 9 | green (incl. deploy) |
 | [51179067937](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51179067937) | `20d1db4` | Inc 10 CI additions | green (upgrade test too weak, strengthened) |
 | [51181928191](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51181928191) | `d0733f7` | Inc 10, seeded upgrade test | **green: backend, frontend, deploy, windows** |
-| final head | — | run on the final head (workflow_dispatch) and the draft PR's `pull_request` run | linked in the PR description |
+| [51185034107](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51185034107) / [51185049870](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51185049870) | `51de2ef` (dispatch / pull_request) | reviewed head | green: backend, frontend, deploy, windows (release skipped: tags only) |
+| [51195492558](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51195492558) | `0907087` | review fixes (code + evidence) | green: backend, frontend, deploy, windows |
+| [51195491556](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51195491556) | `0907087` (pull_request) | review fixes | backend, frontend green; windows green; deploy failed on a runner port clash (`0.0.0.0:443 already in use`, infrastructure) — same commit's dispatch deploy is green |
+| final head | — | run on the final report head (workflow_dispatch) and its `pull_request` run | linked in the PR description |
 
 The workflow triggers on `pull_request` as well; the mission spec does not require manual-only CI, so opening the draft PR starts a run automatically and the trigger was left as is.
 
@@ -211,7 +221,12 @@ The workflow triggers on `pull_request` as well; the mission spec does not requi
 | `docs/reports/evidence/inc07/` | 5 | `fbaf7aab2af7b20546a28e87ed02c11defd126cc2ae7171f599a0bca276f7cdf` |
 | `docs/reports/evidence/inc08/` | 4 | `e4a233ece6e7b9dee012a377e44ef2645181fb58bb37a9f91450c5487b53e2cb` |
 | `docs/reports/evidence/inc09/` | 5 | `5904dc5ede0e4dfd3970d1967d0ec4b38f7c6a1a68ae8c6a888c2e40afbd0588` |
-| `docs/reports/evidence/inc10/` | 13 | `9c9ca280c7b998b9c258d455db32057356c32967ae3b3342582b16b95329ab8e` |
+| `docs/reports/evidence/inc10/` | 14 | `f6292d6fb298b5dc1973ff22c3e386f936a2ed0aa501c302ce1bf149c8af79df` |
+
+The `inc10` copy of run 51181928191's `pip-audit.txt` was an empty file (0 bytes, review N6); it was removed and
+replaced by `pip_audit_ci_run51185049870.txt`, the verbatim verdict of the reviewed-head run ("No known vulnerabilities
+found"). `npm_audit_gate_local.txt` records the gate as it was before the review (1 advisory under the since-removed
+exception); the current gate output is in the CI logs (frontend job: "0 advisories, 0 not accepted").
 
 Each folder's `SHA256SUMS.txt` lists the SHA-256 of every evidence file in it (`sha256sum -c SHA256SUMS.txt`). Older v1.0 evidence: `docs/evidence/SHA256SUMS.txt`. Increment 10 files:
 
@@ -225,10 +240,10 @@ b1f1e780870c3d5bf144edb47b9dcbcd2bf2a6a52940df68c2c11e26e35f5fbc  ci_51181928191
 3f2fa1086be402c8c65458649dffa111689c32a8b34f0c945b86c2e33ef48437  licenses-npm-local.md
 3c027539de0ec44f8e58020a5cf42e8c2944dfceb6cedfae0dc59b65e913950b  licenses-python-local.md
 6e2b3d3294892243ebfc8841368c77f278252070abc62562490a9fb270930d35  npm_audit_gate_local.txt
+f8a16d8e5006e7003626db4d4224ece59f22161d2dc61cf3490abf3b3a2122eb  pip_audit_ci_run51185049870.txt
 15950a68a7ed99c59779717acefdceb3f69cfd31bde67d2c954f2a3cea4d7955  pip_audit_local.txt
 3dd1af78df147aa372328c3139bf5779d4ff73b5ab2173250b83210fdf0304b4  ruff_mypy_local.txt
 3a244cac2c36425c880ade16864a35bb88cfaf78668cfdb3113c8de4d21093a2  sbom_run51181928191/backend/licenses-python.md
-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  sbom_run51181928191/backend/pip-audit.txt
 bb3c51ba09ce12ec4a29c72aebe4acb1624bc9ed534830d0e1fb05446bec195d  sbom_run51181928191/backend/sbom-python.cdx.json
 d588a0d87ff2871b2d5293bfd1a1f824d5086c952f1a14ead55d42ebfac56ca3  sbom_run51181928191/frontend/licenses-npm.md
 b5f9785f8f0dbb7c85c3c59c9e6a96128da2b7e0f9875c73733d6a533be9c507  sbom_run51181928191/frontend/sbom-npm.cdx.json
@@ -299,13 +314,31 @@ d98d57a2c8cc343f476bfb89bb017e817ab5cec65573269e36b6383fb0631c00  sbom_run511819
 | 57 | [`34afbe9`](https://github.com/nasnih123-web/gold-trading-system/commit/34afbe9) | Increment 10 report: per-item status (CI, Windows install/upgrade/uninstall, GPU NOT TESTED, dependency audit, SBOM, licenses, docs), CI runs, RC artifact hashes, remaining owner d… |
 | 58 | [`9f70f4c`](https://github.com/nasnih123-web/gold-trading-system/commit/9f70f4c) | Final roadmap completion report (Increments 0-10): phase status, tests, regressions, open and untested items, security and release status, DB changes, consolidated owner decisions,… |
 
-The commit adding the PR link to this report (and any later report-only commit) follows these; see the PR's commit list.
+Then `51de2ef` (PR link in this report), followed by the review fixes (details in [REVIEW_FIXES](reports/REVIEW_FIXES.md)):
+
+| # | Commit | Subject |
+|---|---|---|
+| 60 | [`014f5fb`](https://github.com/nasnih123-web/gold-trading-system/commit/014f5fb) | Tenant isolation (review B1): strategy-version ownership on /backtests, /backtests/walk-forward, /signals/scan; strategy ownership on order strategy_id; foreign IDs answer 404 |
+| 61 | [`599ade0`](https://github.com/nasnih123-web/gold-trading-system/commit/599ade0) | Tests (review B1): systematic tenant-isolation test over every route taking a resource ID (coverage enforced by route enumeration) and the reviewer's PoC as a regression test |
+| 62 | [`2d8acc4`](https://github.com/nasnih123-web/gold-trading-system/commit/2d8acc4) | Live Safety Gate in code (review N1): ExecutionCoordinator.submit/cancel call assert_live_allowed() before any non-simulator adapter call; tests |
+| 63 | [`5a2955c`](https://github.com/nasnih123-web/gold-trading-system/commit/5a2955c) | MT5 read-only guard (review N2): explicit READ_ONLY_VIOLATION raise instead of assert (holds under python -O); tests |
+| 64 | [`4012027`](https://github.com/nasnih123-web/gold-trading-system/commit/4012027) | Tests: ruff S603 noqa on the python -O guard test (fixed literal command) |
+| 65 | [`3e50120`](https://github.com/nasnih123-web/gold-trading-system/commit/3e50120) | Cloud production refuses GTS_REQUIRE_TLS=false (review N3); test |
+| 66 | [`aa51407`](https://github.com/nasnih123-web/gold-trading-system/commit/aa51407) | Migration 0012 downgrade (review N4): refuse up front with a clear message when per-user duplicate idempotency keys exist (no data rewritten); test |
+| 67 | [`c1e55c3`](https://github.com/nasnih123-web/gold-trading-system/commit/c1e55c3) | DEMO provenance (review N7): equity, P&L, positions and portfolio totals derived from DEMO quotes carry provenance=DEMO, demo_derived and a warning; fill/close price source recorded; test |
+| 68 | [`30603a0`](https://github.com/nasnih123-web/gold-trading-system/commit/30603a0) | Upgrade echarts 5.6.0 -> 6.1.0 (fixed for GHSA-fgmj-fm8m-jvvx, review B2); typecheck, lint, 85+1 vitest and build green; npm audit --omit=dev: 0 advisories |
+| 69 | [`de7ac28`](https://github.com/nasnih123-web/gold-trading-system/commit/de7ac28) | npm audit gate (review B2): remove the unapproved echarts exception; an exception now counts only with the owner's recorded approval, otherwise FAIL as PENDING OWNER DECISION; tests |
+| 70 | [`26fd2c1`](https://github.com/nasnih123-web/gold-trading-system/commit/26fd2c1) | UI DEMO provenance (review N7): DEMO badge/notice on equity and P&L derived from DEMO quotes (Accounts, Dashboard, Trading desk, Trades, Risk drawdown panel); tests |
+| 71 | [`9093737`](https://github.com/nasnih123-web/gold-trading-system/commit/9093737) | Docs (review B1/B2): MSI 1.1.0.1 back to OWNER DECISION (pending); ECharts exception removed (echarts 6.1.0); tenant-isolation wording matches the tests; KNOWN_ISSUES #73/#74/#80, new #81/#82; CHANGELOG |
+| 72 | [`0907087`](https://github.com/nasnih123-web/gold-trading-system/commit/0907087) | Evidence (review N6): remove the empty pip-audit.txt copied from run 51181928191; add the verbatim pip-audit verdict of the reviewed-head CI run 51185049870; SHA256SUMS updated |
+
+and the commit that updated this report; see the PR's commit list.
 
 ## 14. Files
 
-224 files added, 59 files changed, 0 other (renamed/deleted) vs `main` `6972943`.
+229 files added, 61 files changed, 0 other (renamed/deleted) vs `main` `6972943`.
 
-<details><summary>Files added (224)</summary>
+<details><summary>Files added (229)</summary>
 
 - `.gitleaksignore`
 - `CHANGELOG.md`
@@ -356,6 +389,7 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `backend/app/services/live_gate.py`
 - `backend/app/services/market_feed.py`
 - `backend/app/services/news_feed.py`
+- `backend/app/services/ownership.py`
 - `backend/app/services/paper_loop.py`
 - `backend/app/services/risk_engine.py`
 - `backend/requirements-build.txt`
@@ -386,6 +420,9 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `backend/tests/test_inc09_security.py`
 - `backend/tests/test_inc10_release.py`
 - `backend/tests/test_inc10_upgrade_v100.py`
+- `backend/tests/test_review_demo_provenance.py`
+- `backend/tests/test_review_npm_audit_gate.py`
+- `backend/tests/test_review_tenant_isolation.py`
 - `docs/BACKUP_RESTORE.md`
 - `docs/DEPLOYMENT.md`
 - `docs/FINAL_ROADMAP_COMPLETION_REPORT.md`
@@ -403,6 +440,7 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `docs/reports/INCREMENT_08_LIVE_READINESS.md`
 - `docs/reports/INCREMENT_09_CLOUD.md`
 - `docs/reports/INCREMENT_10_RELEASE.md`
+- `docs/reports/REVIEW_FIXES.md`
 - `docs/reports/evidence/inc00/SHA256SUMS.txt`
 - `docs/reports/evidence/inc00/baseline_alembic_pg.txt`
 - `docs/reports/evidence/inc00/baseline_fe_lint.txt`
@@ -478,11 +516,11 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `docs/reports/evidence/inc10/licenses-npm-local.md`
 - `docs/reports/evidence/inc10/licenses-python-local.md`
 - `docs/reports/evidence/inc10/npm_audit_gate_local.txt`
+- `docs/reports/evidence/inc10/pip_audit_ci_run51185049870.txt`
 - `docs/reports/evidence/inc10/pip_audit_local.txt`
 - `docs/reports/evidence/inc10/ruff_mypy_local.txt`
 - `docs/reports/evidence/inc10/sbom_run51181928191/backend/SHA256SUMS.txt`
 - `docs/reports/evidence/inc10/sbom_run51181928191/backend/licenses-python.md`
-- `docs/reports/evidence/inc10/sbom_run51181928191/backend/pip-audit.txt`
 - `docs/reports/evidence/inc10/sbom_run51181928191/backend/sbom-python.cdx.json`
 - `docs/reports/evidence/inc10/sbom_run51181928191/frontend/SHA256SUMS.txt`
 - `docs/reports/evidence/inc10/sbom_run51181928191/frontend/licenses-npm.md`
@@ -534,13 +572,14 @@ The commit adding the PR link to this report (and any later report-only commit) 
 
 </details>
 
-<details><summary>Files changed (59)</summary>
+<details><summary>Files changed (61)</summary>
 
 - `.github/workflows/ci.yml`
 - `KNOWN_ISSUES.md`
 - `README.md`
 - `backend/app/__init__.py`
 - `backend/app/api/routes/auth.py`
+- `backend/app/api/routes/backtests.py`
 - `backend/app/api/routes/datasets.py`
 - `backend/app/api/routes/execution.py`
 - `backend/app/api/routes/health.py`
@@ -591,6 +630,7 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `frontend/src/features/News.tsx`
 - `frontend/src/features/Risk.tsx`
 - `frontend/src/features/Settings.tsx`
+- `frontend/src/features/Trades.tsx`
 - `frontend/src/features/TradingDesk.tsx`
 - `frontend/src/features/common.tsx`
 - `frontend/src/i18n/index.tsx`
@@ -885,7 +925,7 @@ FIXTURE data — never REAL-TESTED.
 | 9 | Audit log not deletable / alterable | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
 | 9 | No sensitive data in logs | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
 | 9 | RBAC on every endpoint | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
-| 9 | Tenant isolation | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
+| 9 | Tenant isolation | FIXED (gap found by review B1, fixed in `014f5fb`; systematic test `599ade0`) | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md), [REVIEW_FIXES.md](reports/REVIEW_FIXES.md) |
 | 9 | KNOWN_ISSUES #43 idempotency key per user | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
 | 9 | PostgreSQL production | CI-VERIFIED (throwaway runner) | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
 | 9 | Secure configuration | FIXED | [INCREMENT_09_CLOUD.md](reports/INCREMENT_09_CLOUD.md) |
