@@ -33,6 +33,11 @@ from tests.test_inc02_market_data import (  # noqa: F401
     test_api_series_from_ticks_and_health_survives_restart,
     test_chunked_upload_api_equals_single_import_and_dedupes,
 )
+from tests.test_inc03_news import (  # noqa: F401
+    news,
+    test_api_calendar_filters_revisions_markers_lookahead_and_alerts,
+    test_api_ingest_dedupe_freshness_attribution_and_failure_isolation,
+)
 from tests.test_phase1_api import test_strategies_seed_crud_and_versions  # noqa: F401
 from tests.test_v1_paper_execution import (  # noqa: F401
     test_emergency_stop_cancel_close,

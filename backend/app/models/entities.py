@@ -493,3 +493,69 @@ class DatasetUploadChunk(Base):
     seq: Mapped[int] = mapped_column(primary_key=True)
     data: Mapped[str] = mapped_column(Text)
     sha256: Mapped[str] = mapped_column(String(64))
+
+
+class NewsItemRow(IdMixin, Base):
+    """A normalized headline. Only title, short summary and link are stored (no full article text)."""
+
+    __tablename__ = "news_items"
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedupe_key", name="uq_news_items_dedupe"),
+        Index("ix_news_items_published", "user_id", "published_at"),
+        Index("ix_news_items_title_key", "user_id", "title_key"),
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    source_id: Mapped[str] = mapped_column(String(40))
+    source_name: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(8))
+    published_at: Mapped[datetime | None]
+    ingested_at: Mapped[datetime] = mapped_column(default=utcnow)
+    dedupe_key: Mapped[str] = mapped_column(String(64))
+    title_key: Mapped[str] = mapped_column(String(64))
+    duplicate_of: Mapped[UUID | None] = mapped_column(ForeignKey("news_items.id", ondelete="SET NULL"))
+    categories: Mapped[list] = mapped_column(JSON)
+    trust: Mapped[str] = mapped_column(String(20))
+    provenance: Mapped[str] = mapped_column(String(20))
+    attribution: Mapped[str | None] = mapped_column(Text)
+    injection_signals: Mapped[list | None] = mapped_column(JSON)
+
+
+class EconomicEvent(IdMixin, Base):
+    """One scheduled release / decision. Values are strings exactly as the source gives them (units differ).
+
+    `actual_published_at` is when GTS first saw the actual value - a backtest or chart "as of" an earlier time never
+    sees it (look-ahead safety). `revisions` keeps every change of actual / forecast / previous with its time."""
+
+    __tablename__ = "economic_events"
+    __table_args__ = (
+        UniqueConstraint("user_id", "source_id", "external_id", name="uq_economic_events_source"),
+        Index("ix_economic_events_time", "user_id", "scheduled_at"),
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    source_id: Mapped[str] = mapped_column(String(40))
+    external_id: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(Text)
+    country: Mapped[str | None] = mapped_column(String(8))
+    currency: Mapped[str | None] = mapped_column(String(8))
+    categories: Mapped[list] = mapped_column(JSON)
+    impact: Mapped[str] = mapped_column(String(8))
+    impact_source: Mapped[str] = mapped_column(String(20))
+    scheduled_at: Mapped[datetime]
+    time_precision: Mapped[str] = mapped_column(String(10))
+    tentative: Mapped[bool] = mapped_column(default=False)
+    actual: Mapped[str | None] = mapped_column(String(60))
+    forecast: Mapped[str | None] = mapped_column(String(60))
+    previous: Mapped[str | None] = mapped_column(String(60))
+    revised_previous: Mapped[str | None] = mapped_column(String(60))
+    unit: Mapped[str | None] = mapped_column(String(30))
+    actual_published_at: Mapped[datetime | None]
+    revisions: Mapped[list | None] = mapped_column(JSON)
+    provenance: Mapped[str] = mapped_column(String(20))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    attribution: Mapped[str | None] = mapped_column(Text)
+    ingested_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+    alerted_at: Mapped[datetime | None]

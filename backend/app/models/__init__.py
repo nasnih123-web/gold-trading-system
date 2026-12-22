@@ -9,6 +9,7 @@ from app.models.entities import (
     ContractSpec,
     DatasetUpload,
     DatasetUploadChunk,
+    EconomicEvent,
     FxRate,
     Instrument,
     LedgerEntry,
@@ -16,6 +17,7 @@ from app.models.entities import (
     MarketDataset,
     MarketProviderState,
     MarketTick,
+    NewsItemRow,
     Notification,
     Order,
     Position,
@@ -32,6 +34,8 @@ from app.models.entities import (
 
 __all__ = [
     "AccountRiskState",
+    "NewsItemRow",
+    "EconomicEvent",
     "ProviderTick",
     "MarketProviderState",
     "DatasetUploadChunk",
