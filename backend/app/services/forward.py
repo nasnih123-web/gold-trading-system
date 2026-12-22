@@ -621,7 +621,7 @@ def _recover_live(db: Session, user: User, run: ForwardRun) -> None:
     fwd:<run>:<seq>) - then the trade is recorded from it - or it never reached the order path, and is marked
     NOT_EXECUTED (the bar is now late; a forward test never trades after the fact)."""
     for dec in list(db.scalars(select(ForwardDecision).where(ForwardDecision.run_id == run.id, ForwardDecision.outcome == "PENDING"))):
-        o = db.scalars(select(Order).where(Order.idempotency_key == f"fwd:{run.id}:{dec.seq}")).first()
+        o = db.scalars(select(Order).where(Order.user_id == run.user_id, Order.idempotency_key == f"fwd:{run.id}:{dec.seq}")).first()
         if o is None:
             dec.outcome, dec.outcome_detail = "NOT_EXECUTED", "the process stopped before the order was placed; not retried late"
             continue
@@ -851,4 +851,4 @@ async def loop(interval: float, stop: Any) -> None:
 
 
 def pending_order_ids(db: Session, run: ForwardRun) -> list[str]:
-    return [str(x) for x in db.scalars(select(Order.id).where(Order.idempotency_key.like(f"fwd:{run.id}:%")))]
+    return [str(x) for x in db.scalars(select(Order.id).where(Order.user_id == run.user_id, Order.idempotency_key.like(f"fwd:{run.id}:%")))]

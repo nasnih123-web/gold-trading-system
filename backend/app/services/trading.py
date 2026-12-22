@@ -387,7 +387,7 @@ def place_order(db: Session, user: User, req: OrderRequest,
     if emergency_state(db, user).get("stop_new_trades"):
         raise TradingError("EMERGENCY_STOP", "new trades are stopped (emergency). Resume first.", 423)
     # 2) idempotency (read after the lock: a concurrent request with the same key has committed or not started)
-    existing = db.scalar(select(Order).where(Order.idempotency_key == req.idempotency_key))
+    existing = db.scalar(select(Order).where(Order.user_id == user.id, Order.idempotency_key == req.idempotency_key))
     if existing is not None:
         return _replay(existing, req, acc)
     # 3) mode
@@ -421,7 +421,8 @@ def place_order(db: Session, user: User, req: OrderRequest,
     _validate_levels(req.side, ref, req.stop_loss, req.take_profit)
     # 7) risk policy, equity and margin
     rc = risk_gate(db, user, acc, req.symbol, req.side, req.volume, ref, req.stop_loss, spec, cfg, snap)
-    o = Order(account_id=acc.id, instrument_id=inst.id, side=req.side, order_type=req.order_type, volume=req.volume,
+    o = Order(user_id=user.id, account_id=acc.id, instrument_id=inst.id, side=req.side, order_type=req.order_type,
+              volume=req.volume,
               requested_price=req.price, stop_loss=req.stop_loss, take_profit=req.take_profit, status="NEW",
               idempotency_key=req.idempotency_key, mode="PAPER", symbol=req.symbol, request_sha256=req.sha(),
               strategy_id=req.strategy_id)
@@ -430,7 +431,7 @@ def place_order(db: Session, user: User, req: OrderRequest,
             db.add(o)
             db.flush()
     except IntegrityError:
-        existing = db.scalar(select(Order).where(Order.idempotency_key == req.idempotency_key))
+        existing = db.scalar(select(Order).where(Order.user_id == user.id, Order.idempotency_key == req.idempotency_key))
         if existing is None:
             raise
         return _replay(existing, req, acc)

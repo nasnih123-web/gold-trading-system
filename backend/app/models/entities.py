@@ -16,9 +16,16 @@ class User(IdMixin, TimestampMixin, Base):
     display_name: Mapped[str] = mapped_column(String(120))
     locale: Mapped[str] = mapped_column(String(8), default="fa")
     is_active: Mapped[bool] = mapped_column(default=True)
-    # Local multi-user auth (web panel mode). PBKDF2-SHA256 hash; NULL for the desktop owner (per-launch token).
+    # Local multi-user auth (web panel mode). Argon2id hash (legacy PBKDF2-SHA256 hashes are re-hashed at the next
+    # successful login); NULL for the desktop owner (per-launch token).
     password_hash: Mapped[str | None] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="owner")  # owner | admin | viewer
+    # Increment 9: password change time; TOTP MFA (secret encrypted with GTS_DATA_ENCRYPTION_KEY; last accepted
+    # 30-second step stored to refuse replays).
+    password_changed_at: Mapped[datetime | None]
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    totp_enabled: Mapped[bool] = mapped_column(default=False, server_default="0")
+    totp_last_step: Mapped[int | None]
 
 
 class Instrument(IdMixin, TimestampMixin, Base):
@@ -116,6 +123,7 @@ class Order(IdMixin, TimestampMixin, Base):
     """An order. In this build only mode=PAPER orders are ever filled (simulated); LIVE has no adapter."""
 
     __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency_key"),)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("trading_accounts.id"))
     instrument_id: Mapped[UUID] = mapped_column(ForeignKey("instruments.id"))
     side: Mapped[str] = mapped_column(String(4))
@@ -127,7 +135,9 @@ class Order(IdMixin, TimestampMixin, Base):
     take_profit: Mapped[Decimal | None]
     status: Mapped[str] = mapped_column(String(20))
     provider_order_id: Mapped[str | None] = mapped_column(String(80))
-    idempotency_key: Mapped[str] = mapped_column(String(80), unique=True)
+    # Increment 9 (KNOWN_ISSUES #43): the idempotency key is unique per user (tenant), not globally.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    idempotency_key: Mapped[str] = mapped_column(String(80))
     mode: Mapped[str] = mapped_column(String(10), default="PAPER")  # PAPER | LIVE
     symbol: Mapped[str | None] = mapped_column(String(40))
     request_sha256: Mapped[str | None] = mapped_column(String(64))  # same key + different request -> rejected
@@ -295,8 +305,14 @@ class UserSession(IdMixin, Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     token_sha256: Mapped[str] = mapped_column(String(64), unique=True)  # only the hash is stored
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
-    expires_at: Mapped[datetime]
+    expires_at: Mapped[datetime]  # absolute expiry
     revoked_at: Mapped[datetime | None]
+    # Increment 9: idle expiry, device list, rotation and revocation reason.
+    last_seen_at: Mapped[datetime | None]
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(200))
+    revoke_reason: Mapped[str | None] = mapped_column(String(40))
+    mfa: Mapped[bool] = mapped_column(default=False, server_default="0")  # session established with a TOTP code
 
 
 class AppSetting(Base):
@@ -773,3 +789,14 @@ class LiveApproval(IdMixin, Base):
     revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     revoked_at: Mapped[datetime | None]
     revoke_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class AuthRateLimit(Base):
+    """Increment 9: login rate-limit counters shared by every worker (GTS_RATE_LIMIT_BACKEND=database).
+
+    One row per key ("acct:<email sha>" or "ip:<address>") and fixed window. Expired rows are pruned on use."""
+
+    __tablename__ = "auth_rate_limits"
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    window_start: Mapped[datetime]
+    count: Mapped[int] = mapped_column(default=0)
