@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useI18n } from "@/i18n";
 import { Badge, Card, DataTable, Delta, Notice, Segmented, StateView, Tabs } from "@/design-system/ui";
@@ -6,7 +6,10 @@ import { EChart, baseAxis } from "@/design-system/chart";
 import { useMediaQuery } from "@/hooks/useBackend";
 import { useApi } from "@/hooks/useApi";
 import { OfflineNotice, ProvenanceBadge, QualityBadge, StalenessBadge, useAccounts, n } from "@/features/common";
-import type { CalendarEventRow, DatasetRow, PositionRow, QuoteRow } from "@/services/api";
+import { apiDelete, apiPost, apiPut, type CalendarEventRow, type DatasetRow, type PositionRow, type QuoteRow } from "@/services/api";
+import { toast } from "@/design-system/toast";
+import { DrawingPanel, DrawingToolbar, type DrawingChange } from "@/features/chart/DrawingPanel";
+import { applyClick, DEFAULT_STYLE, drawingSeries, smcSeries, translate, type ClickState, type Drawing, type DrawingKind, type Pt, type SmcResult, type SmcToggle } from "@/features/chart/drawings";
 
 /**
  * Chart of a STORED dataset (CSV import or the declared DEMO set) from the local backend. The data class of the dataset is
@@ -57,6 +60,39 @@ export default function ChartPage() {
   const [showNews, setShowNews] = useState(true);
   const mk = useApi<{ markers: CalendarEventRow[] }>(on && ds && showNews ? `/news/markers?symbol=${encodeURIComponent(ds.symbol)}&start=${encodeURIComponent(data[0]?.t ?? ds.first_bar)}&end=${encodeURIComponent(data[data.length - 1]?.t ?? ds.last_bar)}&min_impact=HIGH` : null);
   const newsMarks = useMemo(() => newsMarkers(data.map((d) => d.t), mk.data?.markers ?? []), [data, mk.data]);
+  // drawings: owned by the user, bound to symbol + timeframe and to an account scope ("" = not tied to an account)
+  const [scope, setScope] = useState("");
+  const dq = ds ? `/chart/drawings?symbol=${encodeURIComponent(ds.symbol)}&timeframe=${ds.timeframe}${scope ? `&account_id=${scope}` : ""}` : null;
+  const drawings = useApi<Drawing[]>(on ? dq : null);
+  const drawList = useMemo(() => drawings.data ?? [], [drawings.data]);
+  const [click, setClick] = useState<ClickState>({ tool: null, pending: [] });
+  const [moving, setMoving] = useState<string | null>(null);
+  const fail = useCallback((e: unknown) => toast({ kind: "warn", title: L("Drawing not saved", "ترسیم ذخیره نشد"), body: (e as Error).message }), [L]);
+  const change = useCallback(async (d: Drawing, ch: DrawingChange) => {
+    try { await apiPut(`/chart/drawings/${d.id}`, { revision: d.revision, ...ch }); } catch (e) { fail(e); } finally { drawings.reload(); }
+  }, [drawings, fail]);
+  const remove = useCallback(async (d: Drawing) => { try { await apiDelete(`/chart/drawings/${d.id}`); } catch (e) { fail(e); } finally { drawings.reload(); } }, [drawings, fail]);
+  const onChartClick = useCallback(async (xi: number, y: number) => {
+    if (!ds || xi < 0 || xi >= data.length) return;
+    const pt: Pt = { t: data[xi].t, p: +y.toFixed(5) };
+    if (moving) {
+      const d = drawList.find((x) => x.id === moving);
+      setMoving(null);
+      if (d) await change(d, { points: translate(d.points, { t: d.points[0]?.t ? pt.t : null, p: d.points[0]?.p != null ? pt.p : null }) });
+      return;
+    }
+    const r = applyClick(click, pt);
+    setClick(r.state);
+    if (!r.complete || !click.tool) return;
+    const text = click.tool === "text" ? (window.prompt?.(L("Annotation text", "متن یادداشت")) ?? "").trim() || L("Note", "یادداشت") : null;
+    try {
+      await apiPost("/chart/drawings", { symbol: ds.symbol, timeframe: ds.timeframe, kind: click.tool, points: r.complete, style: DEFAULT_STYLE, text, account_id: scope || null });
+    } catch (e) { fail(e); } finally { drawings.reload(); }
+  }, [ds, data, moving, drawList, click, change, scope, drawings, fail, L]);
+  // SMC overlays (heuristic, backend, closed candles only)
+  const [smcOn, setSmcOn] = useState<Record<SmcToggle, boolean>>({ structure: false, swings: false, fvg: false, order_blocks: false, equal_levels: false, sweeps: false, premium_discount: false, sessions: false });
+  const anySmc = Object.values(smcOn).some(Boolean);
+  const smc = useApi<SmcResult>(on && ds && anySmc ? `/chart/smc?dataset_id=${ds.id}&last=${MAX_BARS}` : null);
 
   const option = useMemo(() => (c: ReturnType<typeof import("@/design-system/chart").chartTheme>) => {
     const x = data.map((d) => d.t.slice(0, 16).replace("T", " "));
@@ -69,9 +105,11 @@ export default function ChartPage() {
       lineStyle: { color: c.warn, type: "dashed", width: 1 }, data: newsMarks.map((m) => ({ name: m.label, xAxis: m.x })) };
     if (ov.sma20) series.push({ name: "SMA 20", type: "line", data: sma(closes, 20), showSymbol: false, lineStyle: { color: c.teal, width: 1.2 } });
     if (ov.sma50) series.push({ name: "SMA 50", type: "line", data: sma(closes, 50), showSymbol: false, lineStyle: { color: c.warn, width: 1.2 } });
+    const times = data.map((d) => d.t);
+    series.push(...smcSeries(anySmc ? smc.data : null, smcOn, times, x, c), ...drawingSeries(drawList, times, x));
     return {
       animation: false,
-      legend: { top: 4, left: 8, textStyle: { color: c.text, fontSize: 11 } },
+      legend: { top: 4, left: 8, textStyle: { color: c.text, fontSize: 11 }, data: [symbol, ...(ov.sma20 ? ["SMA 20"] : []), ...(ov.sma50 ? ["SMA 50"] : [])] },
       tooltip: { trigger: "axis", axisPointer: { type: "cross" } },
       grid: { left: 8, right: 64, top: 30, bottom: 56 },
       xAxis: { type: "category", data: x, ...baseAxis(c), splitLine: { show: false } },
@@ -79,7 +117,7 @@ export default function ChartPage() {
       dataZoom: [{ type: "inside", start: 70, end: 100 }, { type: "slider", bottom: 8, height: 22, borderColor: c.grid, textStyle: { color: c.text } }],
       series,
     };
-  }, [data, kind, ov, symbol, showNews, newsMarks]);
+  }, [data, kind, ov, symbol, showNews, newsMarks, drawList, smc.data, smcOn, anySmc]);
 
   const Toggle = ({ k, label }: { k: keyof typeof ov; label: string }) => (
     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[12.5px] hover:bg-surface-2">
@@ -108,6 +146,7 @@ export default function ChartPage() {
         <Segmented label="Chart type" size="sm" value={kind} onChange={setKind} options={[{ value: "candles", label: L("Candles", "کندل") }, { value: "line", label: L("Line", "خطی") }, { value: "area", label: L("Area", "ناحیه‌ای") }]} />
       </div>
       <OfflineNotice />
+      {ds && <DrawingToolbar tool={click.tool} pending={click.pending.length} onTool={(k: DrawingKind | null) => { setClick({ tool: k, pending: [] }); setMoving(null); }} />}
 
       <div className={`grid gap-3 ${narrow ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_260px]"}`}>
         <div dir="ltr" className="panel relative min-h-[520px] overflow-hidden">
@@ -118,7 +157,7 @@ export default function ChartPage() {
           ) : page.loading || datasets.loading ? <StateView kind="loading" /> : page.error ? <div className="p-4"><Notice tone="neg">{page.error}</Notice></div> : data.length ? (
             <>
               {ds && ds.data_class !== "REAL" && <div className="pointer-events-none absolute end-20 top-3 z-10 rounded-md bg-[var(--warn-soft)] px-2 py-0.5 text-[11px] font-bold text-warn">{ds.data_class} DATA</div>}
-              <EChart ariaLabel={`${symbol} ${ds?.timeframe ?? ""} price chart (${ds?.data_class ?? ""})`} height={560} option={option} />
+              <EChart ariaLabel={`${symbol} ${ds?.timeframe ?? ""} price chart (${ds?.data_class ?? ""})`} height={560} option={option} onDataClick={onChartClick} />
             </>
           ) : <StateView kind="empty" />}
         </div>
@@ -141,7 +180,26 @@ export default function ChartPage() {
             <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[12.5px] hover:bg-surface-2">
               <span>{L("High-impact events", "رویدادهای پراثر")} ({newsMarks.length})</span><input type="checkbox" checked={showNews} onChange={() => setShowNews((v) => !v)} className="accent-[var(--gold)]" />
             </label>
-            <p className="px-2 pt-2 text-[11px] text-fg-3">{L("Computed from the plotted candles. Drawing tools and pattern detectors are not part of v1.0.", "از کندل‌های نمایش‌داده‌شده محاسبه می‌شود. ابزار ترسیم و تشخیص الگو بخشی از نسخه ۱.۰ نیست.")}</p>
+            <p className="px-2 pt-2 text-[11px] text-fg-3">{L("Computed from the plotted candles.", "از کندل‌های نمایش‌داده‌شده محاسبه می‌شود.")}</p>
+          </Card>
+          <Card title={L("SMC overlays (heuristic)", "تحلیل SMC (اکتشافی)")} bodyClass="p-2">
+            {([["structure", "BOS / CHoCH", "BOS / CHoCH"], ["swings", "HH / HL / LH / LL", "HH / HL / LH / LL"], ["fvg", "Fair value gaps", "شکاف ارزش منصفانه (FVG)"], ["order_blocks", "Order blocks", "اوردر بلاک"],
+              ["equal_levels", "Equal highs / lows", "سقف/کف‌های برابر"], ["sweeps", "Liquidity sweeps", "جمع‌آوری نقدینگی"], ["premium_discount", "Premium / discount", "پریمیوم / دیسکانت"], ["sessions", "Session high / low (UTC)", "سقف/کف سشن (UTC)"]] as [SmcToggle, string, string][]).map(([k, en, fa]) => (
+              <label key={k} className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[12.5px] hover:bg-surface-2">
+                <span>{L(en, fa)}</span><input type="checkbox" checked={smcOn[k]} onChange={() => setSmcOn((o) => ({ ...o, [k]: !o[k] }))} className="accent-[var(--gold)]" />
+              </label>
+            ))}
+            {anySmc && smc.data && <p className="px-2 pt-1 text-[11px] text-fg-3">{L("Trend", "روند")}: {smc.data.trend ?? "—"}{smc.data.premium_discount?.current ? ` · ${smc.data.premium_discount.current.zone}` : ""}{smc.data.sessions && !smc.data.sessions.available ? ` · ${L("sessions", "سشن")}: ${smc.data.sessions.reason}` : ""}</p>}
+            {anySmc && smc.error && <Notice tone="neg">{smc.error}</Notice>}
+            <p className="px-2 pt-2 text-[11px] text-warn">{L("Rule-based labels on closed candles only — analysis, not market truth or a trading signal. Definitions: docs/algorithms/SMC.md.", "برچسب‌های قاعده‌محور فقط روی کندل‌های بسته‌شده — تحلیل است، نه حقیقت بازار یا سیگنال معاملاتی. تعاریف: docs/algorithms/SMC.md.")}</p>
+          </Card>
+          <Card title={L("Drawings", "ترسیم‌ها")} bodyClass="p-2">
+            <select aria-label={L("Drawing scope", "دامنه ترسیم")} value={scope} onChange={(e) => setScope(e.target.value)} className="mb-2 h-8 w-full rounded-[10px] border border-line bg-surface-2 px-2 text-[12px]">
+              <option value="">{L("Not tied to an account", "بدون اتصال به حساب")}</option>
+              {accs.list.map((a) => <option key={a.id} value={a.id}>{a.alias}</option>)}
+            </select>
+            {moving && <Notice tone="teal">{L("Click the chart where the first point should go.", "روی نمودار جای نقطه اول را کلیک کنید.")}</Notice>}
+            <DrawingPanel drawings={drawList} moving={moving} onChange={change} onDelete={remove} onMove={(d) => setMoving(d?.id ?? null)} />
           </Card>
         </div>
       </div>

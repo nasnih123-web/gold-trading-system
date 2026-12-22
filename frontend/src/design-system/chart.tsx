@@ -26,13 +26,23 @@ export function baseAxis(c: ReturnType<typeof chartTheme>) {
 }
 
 /** ECharts canvas. Kept on an opaque surface (never under glass) for legibility; see LIQUID_GLASS_INTEGRATION.md. */
-export function EChart({ option, height = 260, ariaLabel }: { option: (c: ReturnType<typeof chartTheme>) => EChartsCoreOption; height?: number | string; ariaLabel: string }) {
+export function EChart({ option, height = 260, ariaLabel, onDataClick }: { option: (c: ReturnType<typeof chartTheme>) => EChartsCoreOption; height?: number | string; ariaLabel: string;
+  /** Click anywhere in the plot area: x as a category index of the first x-axis, y as a value of the first y-axis. */
+  onDataClick?: (xIndex: number, y: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
+  const clickRef = useRef(onDataClick);
   const { prefs } = usePrefs();
+  useEffect(() => { clickRef.current = onDataClick; }, [onDataClick]);
   useEffect(() => {
     if (!el.current) return;
     inst.current = echarts.init(el.current, undefined, { renderer: "canvas" });
+    const chart = inst.current;
+    chart.getZr().on("click", (e: { offsetX: number; offsetY: number }) => {
+      if (!clickRef.current || !chart.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) return;
+      const [x, y] = chart.convertFromPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY]) as number[];
+      if (Number.isFinite(x) && Number.isFinite(y)) clickRef.current(Math.round(x), y);
+    });
     const ro = new ResizeObserver(() => inst.current?.resize());
     ro.observe(el.current);
     return () => { ro.disconnect(); inst.current?.dispose(); inst.current = null; };
