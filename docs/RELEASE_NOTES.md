@@ -8,7 +8,7 @@ real broker order can be sent. Not financial advice.**
 
 ## Downloads (CI artifact `windows-installers`)
 - `Gold Trading System_1.1.0-rc.1_x64-setup.exe` — per-user NSIS installer (recommended)
-- `Gold Trading System_1.1.0.1_x64_en-US.msi` — MSI (Windows Installer needs a numeric version: `1.1.0.1` = 1.1.0-rc.1)
+- `Gold Trading System_1.1.0-rc.1_x64_en-US.msi` — MSI (its internal ProductVersion is `1.1.0.1`: Windows Installer accepts digits only)
 - `GoldTradingSystem_1.1.0-rc.1_x64_portable.zip` — portable (keep `gts-backend\` next to the exe)
 - `SHA256SUMS.txt` — verify every file before running it. Installers are **unsigned** (code signing is an owner
   decision): SmartScreen → *More info* → *Run anyway*.
@@ -55,7 +55,7 @@ real broker order can be sent. Not financial advice.**
 
 ## فایل‌ها (Artifact با نام `windows-installers` در CI)
 - `Gold Trading System_1.1.0-rc.1_x64-setup.exe` — نصب‌کننده NSIS برای کاربر جاری (پیشنهادی)
-- `Gold Trading System_1.1.0.1_x64_en-US.msi` — نصب‌کننده MSI (ویندوز فقط نسخه عددی می‌پذیرد: `1.1.0.1` معادل 1.1.0-rc.1)
+- `Gold Trading System_1.1.0-rc.1_x64_en-US.msi` — نصب‌کننده MSI (نسخه داخلی آن `1.1.0.1` است؛ Windows Installer فقط نسخه عددی می‌پذیرد)
 - `GoldTradingSystem_1.1.0-rc.1_x64_portable.zip` — نسخه قابل‌حمل (پوشه `gts-backend\` کنار فایل اجرایی بماند)
 - `SHA256SUMS.txt` — پیش از اجرا هش هر فایل را بررسی کنید. نصب‌کننده‌ها **امضای دیجیتال ندارند** (تصمیم مالک):
   SmartScreen ← *More info* ← *Run anyway*.

@@ -1,6 +1,6 @@
 # Known issues
 
-Status as of v1.0.0 (2026-12-22). Owner-flagged items (#1, #2, #14, #18, #19, #20, #21, #23, #26) stay listed even when fixed.
+Status as of 1.1.0-rc.1 (2026-12-23, branch `feature/roadmap-completion`; roadmap Increments 0–10). Owner-flagged items (#1, #2, #14, #18, #19, #20, #21, #23, #26) stay listed even when fixed.
 
 Status values: FIXED (code + tests in the repo), CI-VERIFIED (verified on the GitHub Actions Windows runner, not on a user
 PC), PARTIAL, OPEN, NOT TESTED (cannot be verified without real hardware/accounts), DECISION (waiting on the owner).
@@ -79,3 +79,11 @@ PC), PARTIAL, OPEN, NOT TESTED (cannot be verified without real hardware/account
 | 70 | Auth | Login rate limits use fixed windows (a burst at a window edge can reach 2× the limit). | Inc 9 | OPEN (minor) |
 | 71 | Database | `audit_logs` append-only triggers (migration 0012): a future SQLite batch migration of `audit_logs` would drop them and must re-create them. | Inc 9 | OPEN (note for migrations) |
 | 72 | Repository | Commit 0e8c590 contains the public RFC 6238 test seed, flagged by gitleaks as generic-api-key; it is not a secret and is listed in `.gitleaksignore`. | Inc 9 | PASS (false positive documented) |
+| 73 | Installer | MSI needs a numeric version: 1.1.0-rc.1 is built as MSI `1.1.0.1` (owner decision recorded). NSIS and MSI are separate products, so switching installer type is not an upgrade. The CI upgrade test covers NSIS v1.0.0 → RC only; MSI v1.0.0 → MSI RC upgrade was not run. | Inc 10 | DECISION (scheme accepted) / NOT TESTED (MSI upgrade) |
+| 74 | Dependencies | ECharts advisory GHSA-fgmj-fm8m-jvvx (XSS in the Lines-series default tooltip, echarts < 6.1.0) is accepted: the app never registers LinesChart (guarded by `frontend/tests/release-audit.test.ts`); the exception expires 2027-03-31. Upgrade to echarts 6 not done. | Inc 10 | OPEN (accepted exception, owner decision recorded) |
+| 75 | Dependencies | `@glass-hq/liquid-glass` → `vgpu` declares `@modelcontextprotocol/server` as a dependency; an npm override pins the patched `^2.3.0` and CI fails if MCP server code appears in `dist`. Upstream still declares it. | Inc 10 | PARTIAL |
+| 76 | Licensing | The sidecar bundles psycopg / psycopg-binary (LGPL-3.0-only) and other third-party packages; a third-party notice file must ship with any public release. License inventories (Python, npm, Rust) are CI artifacts; the project's own license is undecided. | Inc 10 | DECISION (project license + notice wording) |
+| 77 | Dependencies | Gates: pip-audit on `requirements.lock` (runtime) and npm audit on production packages. Not gated: RustSec (`cargo audit`), dev-only npm packages, and the audit/SBOM tools themselves (installed unpinned in a throwaway CI venv). Locks must be regenerated when `requirements*.txt` change (command in each lock header). | Inc 10 | PARTIAL |
+| 78 | Installer | Install, upgrade from the published v1.0.0 setup.exe (DB migrated to head, data kept), installed-version check and silent uninstall run on the GitHub `windows-latest` runner only — not on a user PC, not with an interactive uninstall. | Inc 10 | CI-VERIFIED (runner only) |
+| 79 | Release | 1.1.0-rc.1 is not tagged or published; its installers exist only as CI artifacts (GitHub keeps them 90 days). Tag / release need the owner's approval. | Inc 10 | DECISION |
+| 80 | Process | The independent read-only review required by mission §16 has not been done yet; merge is not allowed before it and before all CI gates pass on the final head. | Inc 10 | OPEN |
