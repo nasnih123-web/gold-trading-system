@@ -258,6 +258,6 @@ def test_read_guard_holds_under_python_optimize() -> None:
     code = ("from app.modules.connectors.mt5 import MT5ReadConnector, MT5Error\n"
             "c = MT5ReadConnector({'login': 1, 'server': 'x', 'enabled': True}, 'pw', loader=lambda: None)\n"
             "try:\n    c._read('order_send')\nexcept MT5Error as e:\n    print(e.code)\n")
-    out = subprocess.run([sys.executable, "-O", "-c", code], capture_output=True, text=True, timeout=60,
+    out = subprocess.run([sys.executable, "-O", "-c", code], capture_output=True, text=True, timeout=60,  # noqa: S603
                          cwd=pathlib.Path(__file__).resolve().parents[1])
     assert out.stdout.strip() == "READ_ONLY_VIOLATION", out.stderr
