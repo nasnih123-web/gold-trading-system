@@ -6,6 +6,8 @@ environment fallback is disabled (Increment 9): one server-wide variable would o
 every tenant. Cloud secrets must be stored per user.
 The API only ever reports whether a secret is configured - it never returns a value.
 GTS_SECRET_BACKEND=memory selects a process-local store (tests).
+GTS_SECRET_BACKEND=database (cloud, Increment 9) stores each user's secrets Fernet-encrypted with
+GTS_DATA_ENCRYPTION_KEY in table user_secrets; without the key nothing can be stored or read (fail closed).
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ def get_secret(name: str, user_key: str = "owner") -> str | None:
     val: str | None = None
     if _backend() == "memory":
         val = _memory.get(_key(user_key, name))
+    elif _backend() == "database":
+        val = _db_get(user_key, name)
     else:
         try:
             import keyring
@@ -78,6 +82,9 @@ def set_secret(name: str, value: str, user_key: str = "owner") -> None:
     if _backend() == "memory":
         _memory[_key(user_key, name)] = value
         return
+    if _backend() == "database":
+        _db_set(user_key, name, value)
+        return
     try:
         import keyring
 
@@ -92,6 +99,9 @@ def delete_secret(name: str, user_key: str = "owner") -> None:
     if _backend() == "memory":
         _memory.pop(_key(user_key, name), None)
         return
+    if _backend() == "database":
+        _db_set(user_key, name, None)
+        return
     try:
         import keyring
 
@@ -102,3 +112,47 @@ def delete_secret(name: str, user_key: str = "owner") -> None:
 
 def status(user_key: str = "owner") -> dict[str, bool]:
     return {n: bool(get_secret(n, user_key)) for n in NAMES}
+
+
+# ---------------------------------------------------------------------------------------------- database backend (cloud)
+def _fernet():  # type: ignore[no-untyped-def]
+    from app.core.config import get_settings
+
+    key = get_settings().data_encryption_key
+    if not key:
+        raise SecretStoreUnavailable("GTS_SECRET_BACKEND=database needs GTS_DATA_ENCRYPTION_KEY (a Fernet key)")
+    from cryptography.fernet import Fernet
+
+    return Fernet(key.encode())
+
+
+def _db_get(user_key: str, name: str) -> str | None:
+    from sqlalchemy.orm import Session
+
+    from app.database.session import get_engine
+    from app.models import UserSecret
+
+    with Session(get_engine()) as s:
+        row = s.get(UserSecret, (user_key, name))
+        if row is None:
+            return None
+        return str(_fernet().decrypt(row.value_enc.encode()).decode())
+
+
+def _db_set(user_key: str, name: str, value: str | None) -> None:
+    from sqlalchemy.orm import Session
+
+    from app.database.session import get_engine
+    from app.models import UserSecret
+
+    f = _fernet() if value is not None else None
+    with Session(get_engine()) as s:
+        row = s.get(UserSecret, (user_key, name))
+        if value is None:
+            if row is not None:
+                s.delete(row)
+        elif row is None:
+            s.add(UserSecret(user_key=user_key, name=name, value_enc=f.encrypt(value.encode()).decode()))  # type: ignore[union-attr]
+        else:
+            row.value_enc = f.encrypt(value.encode()).decode()  # type: ignore[union-attr]
+        s.commit()

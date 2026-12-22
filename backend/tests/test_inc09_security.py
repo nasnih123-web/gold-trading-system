@@ -422,3 +422,33 @@ def test_tenant_isolation_and_per_user_idempotency_key(users_mode, db_client) ->
     assert "live.approval_requested" not in actions_b
     assert c.get("/api/v1/auth/sessions", headers=hb).json()[0]["current"] is True
     assert len(c.get("/api/v1/auth/sessions", headers=hb).json()) == 1
+
+
+def test_cloud_database_secret_store_is_encrypted_and_per_user(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from sqlalchemy import create_engine, text
+
+    from app.database.base import Base
+    from app.database.session import get_engine
+
+    url = f"sqlite+pysqlite:///{(tmp_path / 's.db').as_posix()}"
+    Base.metadata.create_all(create_engine(url))
+    monkeypatch.setenv("GTS_DATABASE_URL", url)
+    monkeypatch.setenv("GTS_SECRET_BACKEND", "database")
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    try:
+        with pytest.raises(S.SecretStoreUnavailable):
+            S.set_secret("twelvedata_api_key", "tenant-a-key", "tenant-a")  # no encryption key: fail closed
+        monkeypatch.setenv("GTS_DATA_ENCRYPTION_KEY", Fernet.generate_key().decode())
+        get_settings.cache_clear()
+        S.set_secret("twelvedata_api_key", "tenant-a-key", "tenant-a")
+        assert S.get_secret("twelvedata_api_key", "tenant-a") == "tenant-a-key"
+        assert S.get_secret("twelvedata_api_key", "tenant-b") is None
+        with create_engine(url).connect() as c:
+            stored = c.execute(text("SELECT value_enc FROM user_secrets")).scalar()
+        assert stored and "tenant-a-key" not in stored
+        S.delete_secret("twelvedata_api_key", "tenant-a")
+        assert S.get_secret("twelvedata_api_key", "tenant-a") is None
+    finally:
+        get_settings.cache_clear()
+        get_engine.cache_clear()

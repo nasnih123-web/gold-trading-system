@@ -800,3 +800,16 @@ class AuthRateLimit(Base):
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     window_start: Mapped[datetime]
     count: Mapped[int] = mapped_column(default=0)
+
+
+class UserSecret(Base):
+    """Increment 9: per-user secrets for CLOUD deployments (GTS_SECRET_BACKEND=database), where no OS keychain exists.
+
+    Values are Fernet-encrypted with GTS_DATA_ENCRYPTION_KEY before they reach the database; the API never returns
+    them. The desktop app keeps using the OS keychain."""
+
+    __tablename__ = "user_secrets"
+    user_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value_enc: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)

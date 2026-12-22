@@ -36,6 +36,7 @@ from app.models.entities import (
     TradingAccount,
     TradingSignal,
     User,
+    UserSecret,
     UserSession,
     WalkForwardRun,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "TradingAccount",
     "TradingSignal",
     "User",
+    "UserSecret",
     "UserSession",
     "WalkForwardRun",
 ]

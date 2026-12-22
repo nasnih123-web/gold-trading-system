@@ -168,8 +168,11 @@ def evaluate(db: Session, user: User, adapter: BrokerAdapter | None = None) -> d
 
     # 12 secure secrets: OS keychain backend and the broker password stored there
     backend = secrets._backend()
-    sec_ok = backend == "keyring" and secrets.stored_in_keychain("mt5_password", str(user.id))
-    checks.append(Check("secure_secrets", sec_ok, f"secret backend={backend}; broker password in OS keychain={sec_ok}"))
+    if backend == "database":  # cloud: Fernet-encrypted per-user store
+        sec_ok = secrets.get_secret("mt5_password", str(user.id)) is not None
+    else:
+        sec_ok = backend == "keyring" and secrets.stored_in_keychain("mt5_password", str(user.id))
+    checks.append(Check("secure_secrets", sec_ok, f"secret backend={backend}; broker password in a protected store={sec_ok}"))
 
     # 13 explicit live mode (owner's switch with typed phrase)
     live_mode = bool(get_setting(db, user, "live_trading_enabled", False))
