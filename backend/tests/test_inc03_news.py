@@ -33,7 +33,7 @@ class Clock:
 
 # ------------------------------------------------------------------------------------------- parsers
 def test_bls_ics_parses_eastern_time_to_utc_and_categories() -> None:
-    evs = parse_ics((FX / "bls_excerpt.ics").read_text(), "bls", country="US", currency="USD", attribution="Source: BLS",
+    evs = parse_ics((FX / "bls_excerpt.ics").read_text(encoding="utf-8"), "bls", country="US", currency="USD", attribution="Source: BLS",
                     source_url="https://www.bls.gov/schedule/news_release/bls.ics")
     by = {e.title: e for e in evs}
     cpi = by["Consumer Price Index"]
@@ -47,7 +47,7 @@ def test_bls_ics_parses_eastern_time_to_utc_and_categories() -> None:
 
 
 def test_bea_ics_unfolds_lines_and_reads_utc() -> None:
-    evs = parse_ics((FX / "bea_excerpt.ics").read_text(), "bea", country="US", currency="USD", attribution="BEA",
+    evs = parse_ics((FX / "bea_excerpt.ics").read_text(encoding="utf-8"), "bea", country="US", currency="USD", attribution="BEA",
                     source_url="x")
     titles = [e.title for e in evs]
     assert any(t.startswith("Real Personal Consumption Expenditures by State and Real Personal Income by State") for t in titles)
@@ -95,7 +95,7 @@ def test_fomc_schedule_is_transcribed_manual_and_date_only() -> None:
 
 def test_fmp_adapter_is_key_gated_and_maps_fields() -> None:
     assert FmpCalendar(None).missing_configuration() == ["API key"]
-    body = json.loads((FX / "fmp_fixture.json").read_text())
+    body = json.loads((FX / "fmp_fixture.json").read_text(encoding="utf-8"))
     http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body)))
     evs = FmpCalendar("k-fixture", http=http).events(NOW)
     cpi = next(e for e in evs if e.title.startswith("CPI"))
@@ -188,7 +188,7 @@ def test_api_defaults_no_network_fomc_built_in(news, auth) -> None:  # type: ign
 
 def test_api_ingest_dedupe_freshness_attribution_and_failure_isolation(news, auth) -> None:  # type: ignore[no-untyped-def]
     db_client, routes, calls, c = news
-    routes["bls.gov"] = httpx.Response(200, text=(FX / "bls_excerpt.ics").read_text())
+    routes["bls.gov"] = httpx.Response(200, text=(FX / "bls_excerpt.ics").read_text(encoding="utf-8"))
     routes["bea.gov"] = httpx.Response(503)  # one source down
     routes["irna.ir"] = httpx.Response(200, content=(FX / "irna_fixture.xml").read_bytes())
     assert db_client.put("/api/v1/news/sources/config", headers=auth,
@@ -214,9 +214,9 @@ def test_api_ingest_dedupe_freshness_attribution_and_failure_isolation(news, aut
     src = {s["id"]: s for s in db_client.get("/api/v1/news/sources", headers=auth).json()["sources"]}
     assert src["bea"]["health"]["consecutive_failures"] == 1 and "HTTP 503" in src["bea"]["health"]["last_error"]
     # a different outlet with the same headline the next day = near duplicate (hidden by default)
-    later = (FX / "irna_fixture.xml").read_text().replace("90000001", "90000099").replace(
+    later = (FX / "irna_fixture.xml").read_text(encoding="utf-8").replace("90000001", "90000099").replace(
         "Tue, 22 Dec 2026 08:30:00 GMT", "Wed, 23 Dec 2026 07:00:00 GMT")
-    routes["irna.ir"] = httpx.Response(200, content=later.encode())
+    routes["irna.ir"] = httpx.Response(200, content=later.encode("utf-8"))
     c.t = NOW + timedelta(hours=1)
     r3 = db_client.post("/api/v1/news/refresh", headers=auth).json()
     assert r3["news"]["near_duplicate"] >= 1
@@ -227,7 +227,7 @@ def test_api_ingest_dedupe_freshness_attribution_and_failure_isolation(news, aut
 
 def test_api_calendar_filters_revisions_markers_lookahead_and_alerts(news, auth) -> None:  # type: ignore[no-untyped-def]
     db_client, routes, _calls, c = news
-    body = json.loads((FX / "fmp_fixture.json").read_text())
+    body = json.loads((FX / "fmp_fixture.json").read_text(encoding="utf-8"))
     routes["financialmodelingprep.com"] = httpx.Response(200, json=body)
     assert db_client.put("/api/v1/settings/secrets/calendar_api_key", headers=auth, json={"value": "fmp-fixture"}).status_code == 200
     db_client.post("/api/v1/news/refresh", headers=auth)
