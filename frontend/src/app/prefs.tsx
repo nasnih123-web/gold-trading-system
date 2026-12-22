@@ -11,7 +11,7 @@ export interface Prefs {
   env: "demo" | "live";
 }
 const DEFAULTS: Prefs = { lang: "fa", theme: "dark", sidebarCollapsed: false, glass: "auto", motion: "full",
-  onboarded: false, accountId: "acc-demo-1", env: "demo" };
+  onboarded: false, accountId: "", env: "demo" };
 const KEY = "gts.prefs.v1";
 
 function load(): Prefs {

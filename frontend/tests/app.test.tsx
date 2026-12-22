@@ -48,7 +48,7 @@ describe("trading safety in the UI", () => {
     render(<App initial={{ lang: "en", onboarded: true }} />);
     const btn = await screen.findByRole("button", { name: /BUY 0\.01 XAUUSD/ }, { timeout: 4000 });
     expect(btn).toBeDisabled();
-    expect(btn.getAttribute("title")).toMatch(/Phase 0/);
+    expect(btn.getAttribute("title")).toMatch(/offline|locked|paper/i);
   });
 
   it("backtest run is disabled and no metric is fabricated", async () => {

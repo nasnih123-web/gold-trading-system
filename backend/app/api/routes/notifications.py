@@ -47,3 +47,19 @@ def read_all(db: Session = Depends(get_session)) -> dict:
     r = db.execute(update(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None)).values(read_at=utcnow()))
     db.commit()
     return {"updated": r.rowcount}  # type: ignore[attr-defined]
+
+
+audit_router = APIRouter(prefix="/audit", tags=["audit"])
+
+
+@audit_router.get("")
+def audit(limit: int = 200, category: str | None = None, db: Session = Depends(get_session)) -> list[dict]:
+    """Recent audit records of this user (config, security, trading, system). Values are what was recorded, never secrets."""
+    from app.models import AuditLog
+
+    user = get_or_create_owner(db)
+    q = select(AuditLog).where(AuditLog.user_id == user.id)
+    if category:
+        q = q.where(AuditLog.category == category)
+    return [{"at": a.occurred_at.isoformat(), "category": a.category, "action": a.action, "entity_type": a.entity_type,
+             "entity_id": a.entity_id} for a in db.scalars(q.order_by(AuditLog.occurred_at.desc()).limit(min(limit, 1000)))]

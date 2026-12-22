@@ -1,143 +1,154 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "@/i18n";
-import { usePrefs } from "@/app/prefs";
-import { Badge, Card, DataTable, Delta, PageHeader, Segmented, Stat, Notice } from "@/design-system/ui";
+import { Badge, Card, DataTable, Delta, Notice, PageHeader, Segmented, Stat, StateView } from "@/design-system/ui";
 import { EChart, baseAxis } from "@/design-system/chart";
-import { accounts, equityCurve, instruments, news, positions, quote, signals, strategies, trades } from "@/mocks/data";
-import { useBackend, useTick } from "@/hooks/useBackend";
+import { useBackend } from "@/hooks/useBackend";
+import { useApi } from "@/hooks/useApi";
+import type { ConnectorRow, LedgerRow, PositionRow, QuoteRow, SignalRow, StrategyRow } from "@/services/api";
+import { OfflineNotice, useAccounts } from "./common";
 
-type Range = "1d" | "y" | "7d" | "30d" | "90d" | "1y" | "custom";
+type Range = "1d" | "y" | "7d" | "30d" | "90d" | "1y" | "all";
+const DAY = 86_400_000;
 
 export default function Dashboard() {
-  const { L, t, fmtMoney, fmtNum, fmtDate, lang } = useI18n();
-  const { prefs } = usePrefs();
+  const { L, t, fmtNum, fmtDate } = useI18n();
   const nav = useNavigate();
-  const [range, setRange] = useState<Range>("30d");
-  const tick = useTick(4000);
   const be = useBackend();
-  const acc = accounts.find((a) => a.id === prefs.accountId) ?? accounts[0];
-  const usd = acc.ccy === "USD";
-  const m = (v: number) => fmtMoney(v, acc.ccy, usd ? 2 : 0);
-  const days = { "1d": 2, y: 3, "7d": 7, "30d": 30, "90d": 90, "1y": 120, custom: 60 }[range];
-  const eq = useMemo(() => equityCurve(120).slice(-days), [days]);
-  const disconnected = acc.status === "disconnected";
+  const [range, setRange] = useState<Range>("30d");
+  const accs = useAccounts();
+  const acc = accs.selected;
+  const on = accs.online;
+  const aq = acc ? `account_id=${acc.id}` : "";
+  const open = useApi<PositionRow[]>(on && acc ? `/execution/positions?status=OPEN&${aq}` : null, 8000);
+  const closed = useApi<PositionRow[]>(on && acc ? `/execution/positions?status=CLOSED&${aq}` : null, 30000);
+  const ledger = useApi<LedgerRow[]>(on && acc ? `/ledger?${aq}` : null, 30000);
+  const quotes = useApi<QuoteRow[]>(on ? "/market/quotes" : null, 8000);
+  const strategies = useApi<StrategyRow[]>(on ? "/strategies" : null);
+  const signals = useApi<SignalRow[]>(on ? "/signals?limit=6" : null, 30000);
+  const conns = useApi<ConnectorRow[]>(on ? "/settings/connectors" : null, 60000);
+
+  const now = Date.now();
+  const from = { "1d": now - DAY, y: now - 2 * DAY, "7d": now - 7 * DAY, "30d": now - 30 * DAY, "90d": now - 90 * DAY, "1y": now - 365 * DAY, all: 0 }[range];
+  const to = range === "y" ? now - DAY : now;
+  const inRange = (iso: string | null) => { if (!iso) return false; const x = Date.parse(iso); return x >= from && x <= to; };
+  const closedR = (closed.data ?? []).filter((p) => inRange(p.closed_at));
+  const realized = closedR.reduce((a, p) => a + Number(p.realized_pnl ?? 0), 0);
+  const today = (closed.data ?? []).filter((p) => p.closed_at && Date.parse(p.closed_at) >= now - DAY).reduce((a, p) => a + Number(p.realized_pnl ?? 0), 0);
+  const month = (closed.data ?? []).filter((p) => p.closed_at && Date.parse(p.closed_at) >= now - 30 * DAY).reduce((a, p) => a + Number(p.realized_pnl ?? 0), 0);
+  const curve = useMemo(() => {
+    const rows = [...(ledger.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    let v = 0; return rows.map((r) => { v += Number(r.amount); return [Date.parse(r.occurred_at), +v.toFixed(2)] as [number, number]; });
+  }, [ledger.data]);
+  const peak = curve.reduce((m, [, v]) => Math.max(m, v), 0);
+  const balance = acc ? Number(acc.balance) : 0;
+  const dd = peak > 0 ? ((peak - Math.min(balance, peak)) / peak) * 100 : 0;
+  const daily = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of closedR) { const k = (p.closed_at ?? "").slice(0, 10); m.set(k, (m.get(k) ?? 0) + Number(p.realized_pnl ?? 0)); }
+    return [...m.entries()].sort();
+  }, [closedR]);
+  const alloc = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of open.data ?? []) m.set(p.symbol, (m.get(p.symbol) ?? 0) + Number(p.volume) * Number(p.entry_price));
+    return [...m.entries()];
+  }, [open.data]);
+  const m = (v: number) => (acc ? `${fmtNum(v, 2)} ${acc.currency}` : "—");
+  const hasAcc = !!acc;
+  const empty = (msg: string) => <StateView kind="empty" title={t("noData")} body={msg} />;
+  const noAcc = L("Create a PAPER or MANUAL account to see real figures here.", "برای دیدن ارقام واقعی یک حساب کاغذی یا دستی بسازید.");
 
   return (
     <div>
-      <PageHeader title={t("dashboard")} subtitle={`${acc.alias} · ${L("Environment", "محیط")}: ${prefs.env.toUpperCase()}`}
+      <PageHeader demo={false} title={t("dashboard")} subtitle={acc ? `${acc.alias} · ${acc.account_type} · ${acc.data_source}` : L("No account yet", "هنوز حسابی نیست")}
         actions={<Segmented label={L("Range", "بازه")} size="sm" value={range} onChange={setRange} options={[
           { value: "1d", label: L("Today", "امروز") }, { value: "y", label: L("Yesterday", "دیروز") }, { value: "7d", label: "7D" },
-          { value: "30d", label: "30D" }, { value: "90d", label: "90D" }, { value: "1y", label: "1Y" }, { value: "custom", label: L("Custom", "سفارشی") }]} />} />
-      {disconnected && <div className="mb-4"><Notice tone="warn">{L("This account is not connected. Values are zero until a broker connector exists (Phase 1+).", "این حساب متصل نیست. تا ایجاد اتصال بروکر (فاز بعد) مقادیر صفر است.")}</Notice></div>}
+          { value: "30d", label: "30D" }, { value: "90d", label: "90D" }, { value: "1y", label: "1Y" }, { value: "all", label: L("All", "همه") }]} />} />
+      <OfflineNotice />
+      {on && !hasAcc && !accs.loading && <div className="mb-3"><Notice tone="gold">{noAcc} <button className="ms-1 underline" onClick={() => nav("/accounts")}>{L("Accounts", "حساب‌ها")}</button></Notice></div>}
+      {acc?.account_type === "PAPER" && <div className="mb-3"><Notice tone="teal">{L("Paper account: balances and P&L are simulated, not real money.", "حساب کاغذی: موجودی و سود/زیان شبیه‌سازی‌شده است، نه پول واقعی.")}</Notice></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
-        <Stat label={L("Total Balance", "موجودی کل")} value={m(acc.balance)} />
-        <Stat label={L("Equity", "اکوئیتی")} value={m(acc.equity)} />
-        <Stat label={L("Free Margin", "مارجین آزاد")} value={m(acc.free)} />
-        <Stat label={L("Used Margin", "مارجین مصرفی")} value={m(acc.margin)} />
-        <Stat label={L("Today's P&L", "سود/زیان امروز")} value={m(acc.pnl)} tone={acc.pnl >= 0 ? "pos" : "neg"} delta={usd ? "+0.75%" : "+0.87%"} />
-        <Stat label={L("Monthly P&L", "سود/زیان ماه")} value={m(usd ? 2.94 : 32_000_000)} tone="pos" delta="+3.1%" />
-        <Stat label={L("Realized P&L", "سود/زیان محقق")} value={m(usd ? 2.21 : 20_000_000)} />
-        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={m(usd ? 0.73 : 12_000_000)} />
-        <Stat label={L("Current Drawdown", "افت سرمایه فعلی")} value="2.4%" tone="neg" delta={L("max 6.8%", "بیشینه ۶٫۸٪")} />
+        <Stat label={L("Total Balance", "موجودی کل")} value={m(balance)} />
+        <Stat label={L("Equity", "اکوئیتی")} value={acc ? m(Number(acc.equity)) : "—"} />
+        <Stat label={L("Free Margin", "مارجین آزاد")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
+        <Stat label={L("Used Margin", "مارجین مصرفی")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
+        <Stat label={L("Today's P&L", "سود/زیان امروز")} value={hasAcc ? m(today) : "—"} tone={today >= 0 ? "pos" : "neg"} />
+        <Stat label={L("Monthly P&L", "سود/زیان ماه")} value={hasAcc ? m(month) : "—"} tone={month >= 0 ? "pos" : "neg"} />
+        <Stat label={L("Realized P&L", "سود/زیان محقق")} value={hasAcc ? m(realized) : "—"} delta={L("selected range", "بازه انتخابی")} />
+        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={acc ? m(Number(acc.unrealized_pnl)) : "—"} />
+        <Stat label={L("Current Drawdown", "افت سرمایه فعلی")} value={hasAcc && peak > 0 ? `${fmtNum(dd, 1)}%` : "—"} />
       </div>
-
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
-        <Card title={L("Equity Curve", "منحنی اکوئیتی")} demo className="xl:col-span-2">
-          <EChart ariaLabel="Equity curve (demo)" height={260} option={(c) => ({
-            grid: { left: 48, right: 16, top: 16, bottom: 28 },
-            xAxis: { type: "time", ...baseAxis(c), splitLine: { show: false } }, yAxis: { type: "value", scale: true, ...baseAxis(c) },
-            tooltip: { trigger: "axis" },
-            series: [{ type: "line", data: eq, showSymbol: false, smooth: 0.25, lineStyle: { color: c.gold, width: 2 },
-              areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: c.gold + "55" }, { offset: 1, color: c.gold + "00" }] } } }],
-          })} />
+        <Card title={L("Balance curve (ledger)", "منحنی موجودی (دفتر)")} className="xl:col-span-2">
+          {curve.length > 1 ? <EChart ariaLabel="Balance curve" height={260} option={(c) => ({
+            grid: { left: 56, right: 16, top: 16, bottom: 28 }, xAxis: { type: "time", ...baseAxis(c), splitLine: { show: false } }, yAxis: { type: "value", scale: true, ...baseAxis(c) },
+            tooltip: { trigger: "axis" }, series: [{ type: "line", step: "end", data: curve, showSymbol: false, lineStyle: { color: c.gold, width: 2 } }] })} /> : empty(hasAcc ? L("The curve appears after deposits/trades are recorded.", "منحنی پس از ثبت واریز/معامله نمایش داده می‌شود.") : noAcc)}
         </Card>
-        <Card title={L("Asset Allocation", "تخصیص دارایی")} demo>
-          <EChart ariaLabel="Allocation (demo)" height={260} option={(c) => ({
-            tooltip: { trigger: "item" },
+        <Card title={L("Asset Allocation (open)", "تخصیص دارایی (باز)")}>
+          {alloc.length ? <EChart ariaLabel="Allocation" height={260} option={(c) => ({ tooltip: { trigger: "item" },
             series: [{ type: "pie", radius: ["58%", "80%"], padAngle: 2, itemStyle: { borderRadius: 6 }, label: { color: c.text, fontSize: 11 },
-              data: [{ name: "XAUUSD", value: 62, itemStyle: { color: c.gold } }, { name: "XAGUSD", value: 8, itemStyle: { color: c.teal } },
-                { name: lang === "fa" ? "سکه" : "Coins", value: 20, itemStyle: { color: c.warn } }, { name: lang === "fa" ? "نقد" : "Cash", value: 10, itemStyle: { color: c.text } }] }],
-          })} />
+              data: alloc.map(([k, v], i) => ({ name: k, value: +v.toFixed(2), itemStyle: { color: [c.gold, c.teal, c.warn, c.pos, c.neg][i % 5] } })) }] })} /> : empty(L("No open positions.", "موقعیت بازی نیست."))}
         </Card>
       </div>
-
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
-        <Card title={L("Daily Performance", "عملکرد روزانه")} demo>
-          <EChart ariaLabel="Daily performance (demo)" height={200} option={(c) => ({
-            grid: { left: 36, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: eq.slice(-14).map((d) => new Date(d[0]).getUTCDate()), ...baseAxis(c) },
-            yAxis: { type: "value", ...baseAxis(c) }, tooltip: { trigger: "axis" },
-            series: [{ type: "bar", barWidth: "55%", data: eq.slice(-14).map((d, i, a) => { const v = i ? +(d[1] - a[i - 1][1]).toFixed(2) : 0; return { value: v, itemStyle: { color: v >= 0 ? c.pos : c.neg, borderRadius: 3 } }; }) }],
-          })} />
+        <Card title={L("Daily Performance", "عملکرد روزانه")}>
+          {daily.length ? <EChart ariaLabel="Daily performance" height={200} option={(c) => ({ grid: { left: 44, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: daily.map((d) => d[0].slice(5)), ...baseAxis(c) },
+            yAxis: { type: "value", ...baseAxis(c) }, tooltip: { trigger: "axis" }, series: [{ type: "bar", barWidth: "55%", data: daily.map(([, v]) => ({ value: +v.toFixed(2), itemStyle: { color: v >= 0 ? c.pos : c.neg, borderRadius: 3 } })) }] })} /> : empty(L("No closed trades in range.", "در این بازه معامله بسته‌ای نیست."))}
         </Card>
-        <Card title={L("Monthly Performance", "عملکرد ماهانه")} demo>
-          <EChart ariaLabel="Monthly performance (demo)" height={200} option={(c) => ({
-            grid: { left: 36, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: ["Aug", "Sep", "Oct", "Nov", "Dec"], ...baseAxis(c) },
-            yAxis: { type: "value", ...baseAxis(c), axisLabel: { ...baseAxis(c).axisLabel, formatter: "{value}%" } }, tooltip: { trigger: "axis" },
-            series: [{ type: "bar", barWidth: "45%", data: [1.2, -2.1, 3.4, 0.8, 3.1].map((v) => ({ value: v, itemStyle: { color: v >= 0 ? c.pos : c.neg, borderRadius: 3 } })) }],
-          })} />
+        <Card title={L("Monthly Performance", "عملکرد ماهانه")}>
+          {closedR.length ? (() => { const mm = new Map<string, number>(); closedR.forEach((p) => { const k = (p.closed_at ?? "").slice(0, 7); mm.set(k, (mm.get(k) ?? 0) + Number(p.realized_pnl ?? 0)); }); const rows = [...mm.entries()].sort();
+            return <EChart ariaLabel="Monthly" height={200} option={(c) => ({ grid: { left: 44, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: rows.map((r) => r[0]), ...baseAxis(c) }, yAxis: { type: "value", ...baseAxis(c) },
+              series: [{ type: "bar", barWidth: "45%", data: rows.map(([, v]) => ({ value: +v.toFixed(2), itemStyle: { color: v >= 0 ? c.pos : c.neg, borderRadius: 3 } })) }] })} />; })() : empty(L("No closed trades in range.", "در این بازه معامله بسته‌ای نیست."))}
         </Card>
-        <Card title={L("P/L Distribution", "توزیع سود و زیان")} demo>
-          <EChart ariaLabel="PnL distribution (demo)" height={200} option={(c) => ({
-            grid: { left: 36, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: ["<-1.5", "-1", "-0.5", "0", "0.5", "1", "1.5", ">2"], ...baseAxis(c) },
-            yAxis: { type: "value", ...baseAxis(c) },
-            series: [{ type: "bar", barWidth: "70%", data: [1, 3, 5, 0, 4, 5, 3, 2].map((v, i) => ({ value: v, itemStyle: { color: i < 4 ? c.neg : c.pos, borderRadius: 3 } })) }],
-          })} />
+        <Card title={L("P/L Distribution", "توزیع سود و زیان")}>
+          {closedR.length ? <EChart ariaLabel="PnL distribution" height={200} option={(c) => ({ grid: { left: 36, right: 8, top: 10, bottom: 24 }, xAxis: { type: "category", data: closedR.map((_, i) => i + 1), ...baseAxis(c) }, yAxis: { type: "value", ...baseAxis(c) },
+            series: [{ type: "bar", barWidth: "70%", data: closedR.map((p) => { const v = Number(p.realized_pnl ?? 0); return { value: v, itemStyle: { color: v >= 0 ? c.pos : c.neg, borderRadius: 3 } }; }) }] })} /> : empty(L("No closed trades in range.", "در این بازه معامله بسته‌ای نیست."))}
         </Card>
       </div>
-
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
-        <Card title={L("Open Positions", "موقعیت‌های باز")} demo className="xl:col-span-2" bodyClass="p-0" actions={<button className="text-[12px] text-gold hover:underline" onClick={() => nav("/trades")}>{L("Manage", "مدیریت")}</button>}>
-          <DataTable caption="Open positions" rowKey={(r) => r.id} rows={positions} dense columns={[
+        <Card title={L("Open Positions", "موقعیت‌های باز")} className="xl:col-span-2" bodyClass="p-0" actions={<button className="text-[12px] text-gold hover:underline" onClick={() => nav("/trades")}>{L("Manage", "مدیریت")}</button>}>
+          {(open.data ?? []).length ? <DataTable caption="Open positions" rowKey={(r) => r.id} rows={open.data ?? []} dense columns={[
             { key: "s", header: L("Symbol", "نماد"), render: (r) => <span className="font-semibold">{r.symbol}</span>, sort: (r) => r.symbol },
-            { key: "d", header: L("Side", "جهت"), render: (r) => <Badge tone={r.dir === "BUY" ? "pos" : "neg"}>{r.dir}</Badge> },
-            { key: "v", header: L("Volume", "حجم"), num: true, render: (r) => fmtNum(r.vol) },
-            { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => fmtNum(r.entry) },
-            { key: "c", header: L("Current", "فعلی"), num: true, render: (r) => fmtNum(r.cur) },
-            { key: "p", header: "P&L", num: true, render: (r) => <Delta v={r.pnl} />, sort: (r) => r.pnl },
-          ]} />
+            { key: "d", header: L("Side", "جهت"), render: (r) => <Badge tone={r.side === "BUY" ? "pos" : "neg"}>{r.side}</Badge> },
+            { key: "v", header: L("Volume", "حجم"), num: true, render: (r) => r.volume }, { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => r.entry_price },
+            { key: "p", header: "P&L", num: true, render: (r) => (r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—") }]} /> : empty(L("No open positions.", "موقعیت بازی نیست."))}
         </Card>
-        <Card title={L("Market Overview", "نمای بازار")} demo bodyClass="p-2">
-          {instruments.slice(0, 7).map((i) => { const q = quote(i, tick); return (
-            <button key={i.symbol} onClick={() => nav(`/chart?symbol=${i.symbol}`)} className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-start hover:bg-surface-2">
-              <div><div className="text-[13px] font-semibold">{i.symbol}</div><div className="text-[11.5px] text-fg-3">{lang === "fa" ? i.fa : i.en}</div></div>
-              <div className="text-end"><div className="num text-[13px]">{fmtNum(q.last, i.digits)}</div><Delta v={q.chgPct} pct /></div>
-            </button>); })}
+        <Card title={L("Market Overview", "نمای بازار")} bodyClass="p-2">
+          {(quotes.data ?? []).slice(0, 8).map((q) => (
+            <button key={q.symbol} onClick={() => nav(`/chart?symbol=${q.symbol}`)} className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-start hover:bg-surface-2">
+              <div><div className="text-[13px] font-semibold">{q.symbol}</div><div className="text-[11px]"><Badge tone={q.data_quality === "DEMO" ? "warn" : "teal"}>{q.data_quality}</Badge></div></div>
+              <div className="text-end"><div className="num text-[13px]">{fmtNum(Number(q.last_price), q.symbol === "XAUUSD" ? 2 : 0)}</div>{q.change_pct != null && <Delta v={Number(q.change_pct)} pct />}</div>
+            </button>))}
+          {!quotes.data && empty(L("Backend offline.", "Backend آفلاین است."))}
         </Card>
       </div>
-
       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <Card title={L("Recent Trades", "معاملات اخیر")} demo bodyClass="p-2">
-          {trades.slice(0, 5).map((r) => <div key={r.id} className="flex items-center justify-between px-2 py-1.5 text-[12.5px]"><span>{r.symbol} <Badge tone={r.dir === "BUY" ? "pos" : "neg"}>{r.dir}</Badge></span><Delta v={r.pnl} /></div>)}
+        <Card title={L("Recent Trades", "معاملات اخیر")} bodyClass="p-2">
+          {(closed.data ?? []).slice(0, 5).map((r) => <div key={r.id} className="flex items-center justify-between px-2 py-1.5 text-[12.5px]"><span>{r.symbol} <Badge tone={r.side === "BUY" ? "pos" : "neg"}>{r.side}</Badge></span><Delta v={Number(r.realized_pnl ?? 0)} /></div>)}
+          {!(closed.data ?? []).length && <p className="px-2 py-1.5 text-[12px] text-fg-3">{t("noData")}</p>}
         </Card>
-        <Card title={L("Active Strategies", "استراتژی‌های فعال")} demo bodyClass="p-2">
-          {strategies.filter((s) => s.status !== "archived").map((s) => <div key={s.id} className="flex items-center justify-between px-2 py-1.5 text-[12.5px]"><span className="truncate">{s.name} <span className="text-fg-3">v{s.version}</span></span><Badge tone={s.status === "paper" ? "teal" : "neutral"}>{s.status}</Badge></div>)}
+        <Card title={L("Strategies", "استراتژی‌ها")} bodyClass="p-2">
+          {(strategies.data ?? []).slice(0, 5).map((s) => <div key={s.id} className="flex items-center justify-between px-2 py-1.5 text-[12.5px]"><span className="truncate">{s.name} <span className="text-fg-3">v{s.version}</span></span><Badge tone="neutral">{s.execution_mode ?? s.status}</Badge></div>)}
+          {!(strategies.data ?? []).length && <p className="px-2 py-1.5 text-[12px] text-fg-3">{t("noData")}</p>}
         </Card>
-        <Card title={L("Recent Signals", "سیگنال‌های اخیر")} demo bodyClass="p-2">
-          {signals.map((s) => <div key={s.id} className="px-2 py-1.5 text-[12.5px]"><div className="flex justify-between"><span>{s.symbol} <Badge tone={s.dir === "BUY" ? "pos" : "neg"}>{s.dir}</Badge></span><span className="num text-fg-3">{Math.round(s.conf * 100)}%</span></div><div className="text-[11px] text-fg-3">{s.strategy}</div></div>)}
+        <Card title={L("Recent Signals", "سیگنال‌های اخیر")} bodyClass="p-2">
+          {(signals.data ?? []).map((s) => <div key={s.id} className="px-2 py-1.5 text-[12.5px]"><div className="flex justify-between"><span>{s.symbol} <Badge tone={s.direction === "BUY" ? "pos" : "neg"}>{s.direction}</Badge></span><Badge tone={s.data_class === "DEMO" ? "warn" : "teal"}>{s.data_class}</Badge></div><div className="text-[11px] text-fg-3">{s.strategy} · <span className="num">{fmtDate(s.bar_time)}</span></div></div>)}
+          {!(signals.data ?? []).length && <p className="px-2 py-1.5 text-[12px] text-fg-3">{L("Scan a strategy in the Strategy Builder / Strategies page.", "در صفحه استراتژی‌ها یک استراتژی را اسکن کنید.")}</p>}
         </Card>
-        <Card title={L("Economic News", "اخبار اقتصادی")} demo bodyClass="p-2">
-          {news.slice(0, 3).map((n) => <div key={n.id} className="px-2 py-1.5"><div className="line-clamp-2 text-[12.5px]">{n.title[lang]}</div><div className="text-[11px] text-fg-3">{n.source} · <span className="num">{fmtDate(n.at)}</span></div></div>)}
-        </Card>
+        <Card title={L("Economic News", "اخبار اقتصادی")} bodyClass="p-3"><p className="text-[12.5px] text-fg-3">{L("No news / calendar provider is configured. Nothing is shown rather than invented.", "هیچ منبع خبر/تقویم پیکربندی نشده است. چیزی نمایش داده نمی‌شود تا ساختگی نباشد.")}</p></Card>
       </div>
-
       <div className="mt-3 grid gap-3 md:grid-cols-3">
-        <Card title={L("AI Insights", "بینش هوش مصنوعی")}>
-          <Notice tone="teal">{L("No AI provider is configured. Insights will appear here in Phase 1 and are always shown with their source model and timestamp.", "هیچ ارائه‌دهنده AI پیکربندی نشده است. بینش‌ها در فاز یک همراه با نام مدل و زمان نمایش داده می‌شوند.")}</Notice>
-        </Card>
+        <Card title={L("AI Insights", "بینش هوش مصنوعی")}><Notice tone="teal">{(conns.data ?? []).some((c) => c.kind === "ai" && c.status === "CONFIGURED") ? L("An AI provider is configured: ask in the AI Intelligence Center.", "ارائه‌دهنده AI پیکربندی شده است: در مرکز هوش مصنوعی بپرسید.") : L("No AI provider key saved (Settings → AI Providers).", "کلید ارائه‌دهنده AI ذخیره نشده است (تنظیمات ← ارائه‌دهندگان AI).")}</Notice></Card>
         <Card title={L("System Health", "سلامت سامانه")}>
           <div className="space-y-1.5 text-[12.5px]">
             <Row k="Backend API" v={be.status} ok={be.status === "up"} />
-            {(be.health?.components ?? []).filter((c) => c.name !== "backend").map((c) => <Row key={c.name} k={c.name} v={c.status} ok={c.status === "up"} />)}
-            <Row k={L("Trading", "معاملات")} v={L("LOCKED", "قفل")} ok={false} />
+            {(be.health?.components ?? []).filter((c) => c.name !== "backend").map((c) => <Row key={c.name} k={c.name} v={c.status} ok={["up", "connected", "configured", "manual", "enabled"].includes(c.status)} />)}
+            <Row k={L("Live trading", "معاملات واقعی")} v={L("OFF / locked", "خاموش / قفل")} ok={false} />
           </div>
         </Card>
         <Card title={L("Data Provider Status", "وضعیت منابع داده")}>
-          <div className="space-y-1.5 text-[12.5px]">
-            <Row k="demo-synthetic" v="DEMO" ok />
-            <Row k="MetaTrader 5" v={t("notConfigured")} ok={false} />
-            <Row k={L("Iranian market providers", "منابع بازار ایران")} v={t("notConfigured")} ok={false} />
-          </div>
+          <div className="space-y-1.5 text-[12.5px]">{(conns.data ?? []).map((c) => <Row key={c.kind + c.name} k={`${c.kind} · ${c.name}`} v={c.status} ok={["CONNECTED", "CONFIGURED", "ENABLED"].includes(c.status)} />)}
+            {!conns.data && <Row k="—" v={be.status} ok={false} />}</div>
         </Card>
       </div>
     </div>

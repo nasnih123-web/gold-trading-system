@@ -9,7 +9,8 @@ import { Menu } from "@/design-system/menu";
 import { Badge, Button, Modal, Notice } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useBackend, useClock, useMediaQuery } from "@/hooks/useBackend";
-import { accounts, notifications } from "@/mocks/data";
+import { useApi } from "@/hooks/useApi";
+import { apiPost, SESSION_KEY, type AccountRow, type ConnectorRow, type ExecStatus, type NotificationRow } from "@/services/api";
 import { CommandPalette } from "./CommandPalette";
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -65,23 +66,35 @@ function StatusDot({ s }: { s: "up" | "down" | "demo" | "off" | "checking" }) {
 export function EmergencyControl() {
   const { L, t } = useI18n();
   const [open, setOpen] = useState(false);
-  const act = (name: string) => {
-    toast({ kind: "warn", title: `${name} — ${L("demo only", "فقط نمایشی")}`, body: L("Phase 0: no orders or positions exist to act on. Nothing was sent.", "فاز صفر: هیچ سفارش یا موقعیتی برای اقدام وجود ندارد. چیزی ارسال نشد.") });
-    setOpen(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const st = useApi<ExecStatus>(open ? "/execution/status" : null);
+  const act = async (action: string, name: string) => {
+    try {
+      const r = await apiPost<Record<string, unknown>>(`/execution/emergency/${action}`, {});
+      const detail = action === "cancel-pending" ? `${r.cancelled_orders ?? 0} ${L("orders cancelled", "سفارش لغو شد")}`
+        : action === "close-all" ? `${(r.closed_positions as string[] | undefined)?.length ?? 0} ${L("paper positions closed", "موقعیت کاغذی بسته شد")}` : "";
+      toast({ kind: "warn", title: name, body: `${detail} ${L("Paper trading only - no live broker is connected.", "فقط معاملات کاغذی - هیچ بروکر واقعی متصل نیست.")}` });
+      st.reload();
+    } catch (e) {
+      toast({ kind: "warn", title: name, body: String((e as Error).message) });
+    }
+    setConfirmClose(false);
   };
+  const stopped = !!st.data?.emergency?.stop_new_trades;
   return (
     <>
       <Button variant="danger" size="sm" icon={<OctagonX size={15} />} onClick={() => setOpen(true)} aria-label={L("Emergency controls", "کنترل اضطراری")}><span className="hidden lg:inline">{t("emergency")}</span></Button>
-      <Modal open={open} onClose={() => setOpen(false)} title={L("Emergency controls", "کنترل‌های اضطراری")} width={480}>
-        <Notice tone="warn">{L("Three independent actions. In Phase 0 they are demonstrations: no broker is connected and no request leaves this computer.", "سه عملیات مستقل. در فاز صفر فقط نمایشی هستند: هیچ بروکری متصل نیست و هیچ درخواستی ارسال نمی‌شود.")}</Notice>
+      <Modal open={open} onClose={() => { setOpen(false); setConfirmClose(false); }} title={L("Emergency controls", "کنترل‌های اضطراری")} width={500}>
+        <Notice tone="warn">{L("Three independent actions on PAPER trading. Live trading is off and this build has no live order adapter, so nothing is sent to a broker.", "سه عملیات مستقل روی معاملات کاغذی. معاملات واقعی خاموش است و این نسخه هیچ رابط سفارش واقعی ندارد؛ بنابراین چیزی به بروکر ارسال نمی‌شود.")}</Notice>
+        {stopped && <div className="mt-3"><Notice tone="neg">{L("New trades are currently STOPPED.", "معاملات جدید اکنون متوقف است.")} <button className="ms-2 underline" onClick={() => act("resume", L("Resume", "ادامه"))}>{L("Resume", "ادامه")}</button></Notice></div>}
         <div className="mt-4 grid gap-2">
-          {[
-            [L("Stop new trades", "توقف معاملات جدید"), L("Blocks all new entries from every strategy.", "ورود جدید همه استراتژی‌ها را مسدود می‌کند.")],
-            [L("Cancel pending orders", "لغو سفارش‌های در انتظار"), L("Cancels every pending order at the broker.", "همه سفارش‌های معلق نزد بروکر را لغو می‌کند.")],
-            [L("Close all positions", "بستن همه موقعیت‌ها"), L("Market-closes every open position. Requires a second confirmation.", "همه موقعیت‌های باز را می‌بندد. نیاز به تأیید دوم دارد.")],
-          ].map(([a, d]) => (
-            <button key={a} type="button" onClick={() => act(a)} className="flex items-center justify-between gap-3 rounded-[12px] border border-neg/25 bg-[var(--neg-soft)] px-4 py-3 text-start hover:border-neg/50">
-              <div><div className="text-[13.5px] font-semibold text-neg">{a}</div><div className="text-[12px] text-fg-3">{d}</div></div>
+          {([
+            ["stop-new-trades", L("Stop new trades", "توقف معاملات جدید"), L("Blocks every new paper order until you resume.", "هر سفارش کاغذی جدید را تا ادامه مسدود می‌کند.")],
+            ["cancel-pending", L("Cancel pending orders", "لغو سفارش‌های در انتظار"), L("Cancels every pending paper order.", "همه سفارش‌های کاغذی معلق را لغو می‌کند.")],
+            ["close-all", L("Close all positions", "بستن همه موقعیت‌ها"), L("Closes every open paper position at the current quote. Asks again.", "همه موقعیت‌های کاغذی باز را با قیمت فعلی می‌بندد. دوباره می‌پرسد.")],
+          ] as const).map(([k, a, d]) => (
+            <button key={k} type="button" onClick={() => (k === "close-all" && !confirmClose ? setConfirmClose(true) : act(k, a))} className="flex items-center justify-between gap-3 rounded-[12px] border border-neg/25 bg-[var(--neg-soft)] px-4 py-3 text-start hover:border-neg/50">
+              <div><div className="text-[13.5px] font-semibold text-neg">{k === "close-all" && confirmClose ? L("Click again to close all", "برای بستن همه دوباره کلیک کنید") : a}</div><div className="text-[12px] text-fg-3">{d}</div></div>
               <OctagonX size={18} className="text-neg" />
             </button>
           ))}
@@ -96,8 +109,14 @@ function Topbar({ onOpenPalette, onOpenDrawer, mobile }: { onOpenPalette: () => 
   const { prefs, set } = usePrefs();
   const nav = useNavigate();
   const be = useBackend();
-  const acc = accounts.find((a) => a.id === prefs.accountId) ?? accounts[0];
-  const unread = notifications.filter((n) => !n.read).length;
+  const accs = useApi<AccountRow[]>(be.status === "up" ? "/accounts" : null, 30000);
+  const list = accs.data ?? [];
+  const acc = list.find((a) => a.id === prefs.accountId) ?? list[0];
+  const notes = useApi<NotificationRow[]>(be.status === "up" ? "/notifications?unread_only=true&limit=99" : null, 15000);
+  const unread = notes.data?.length ?? 0;
+  const conns = useApi<ConnectorRow[]>(be.status === "up" ? "/settings/connectors" : null, 60000);
+  const mt5 = conns.data?.find((c) => c.kind === "broker");
+  const signOut = () => { sessionStorage.removeItem(SESSION_KEY); location.reload(); };
   return (
     <Glass as="header" radius={20} className="flex h-[60px] items-center gap-2 px-3">
       {mobile && <Button variant="ghost" size="sm" aria-label={L("Open menu", "باز کردن منو")} onClick={onOpenDrawer}><MenuIcon size={18} /></Button>}
@@ -108,15 +127,16 @@ function Topbar({ onOpenPalette, onOpenDrawer, mobile }: { onOpenPalette: () => 
       </button>
       <div className="ms-auto flex items-center gap-1.5">
         <div className="hidden items-center gap-1.5 xl:flex">
-          <Badge tone={prefs.env === "demo" ? "warn" : "neg"}>{prefs.env === "demo" ? "DEMO" : "LIVE"}</Badge>
-          <Badge tone="neutral"><PlugZap size={11} />MT5: {t("notConfigured")}</Badge>
+          <Badge tone="warn">{L("PAPER · LIVE OFF", "کاغذی · واقعی خاموش")}</Badge>
+          <Badge tone={mt5?.status === "CONNECTED" ? "pos" : "neutral"}><PlugZap size={11} />MT5: {mt5 ? mt5.status.toLowerCase().replace("_", " ") : t("notConfigured")}</Badge>
           <Badge tone={be.status === "up" ? "pos" : be.status === "down" ? "neg" : "neutral"}><StatusDot s={be.status === "up" ? "up" : be.status === "down" ? "down" : "checking"} />API</Badge>
         </div>
         <Menu label={L("Select account", "انتخاب حساب")} trigger={
           <span className="hidden h-9 items-center gap-2 rounded-[11px] px-2.5 text-[12.5px] text-fg-2 hover:bg-surface-2/70 md:flex">
-            <span className="max-w-[150px] truncate font-medium text-fg">{acc.alias}</span>
+            <span className="max-w-[150px] truncate font-medium text-fg">{acc ? acc.alias : L("No account", "بدون حساب")}</span>
           </span>}
-          items={accounts.map((a) => ({ label: a.alias, active: a.id === acc.id, onSelect: () => set("accountId", a.id) }))} />
+          items={list.length ? list.map((a) => ({ label: `${a.alias} · ${a.account_type}`, active: a.id === acc?.id, onSelect: () => set("accountId", a.id) }))
+            : [{ label: L("Create an account…", "ایجاد حساب…"), onSelect: () => nav("/accounts") }]} />
         <EmergencyControl />
         <Button variant="ghost" size="sm" aria-label={`${t("notifications")} (${unread})`} onClick={() => nav("/notifications")} className="relative">
           <Bell size={17} />{unread > 0 && <span className="num absolute -top-0.5 end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-bold text-[#0B1017]">{unread}</span>}
@@ -128,7 +148,7 @@ function Topbar({ onOpenPalette, onOpenDrawer, mobile }: { onOpenPalette: () => 
         </Button>
         <Menu label={L("User menu", "منوی کاربر")} trigger={<span className="flex h-8 w-9 items-center justify-center rounded-[10px] text-fg-2 hover:bg-surface-2/70"><CircleUser size={18} /></span>}
           items={[{ label: t("settings"), onSelect: () => nav("/settings") }, { label: L("Run onboarding again", "اجرای مجدد راهنمای شروع"), onSelect: () => set("onboarded", false) },
-            { separator: true, label: "" }, { label: L("Sign out (Phase 1+)", "خروج (فاز بعد)"), disabled: true }]} />
+            { separator: true, label: "" }, { label: L("Sign out (web panel)", "خروج (پنل وب)"), disabled: !sessionStorage.getItem(SESSION_KEY), onSelect: signOut }]} />
       </div>
     </Glass>
   );
@@ -140,12 +160,13 @@ function StatusBar() {
   const now = useClock();
   const { engine } = useGlass();
   const db = be.health?.components.find((c) => c.name === "database")?.status;
+  const comp = (n: string) => be.health?.components.find((c) => c.name === n)?.status?.replace("_", " ");
   const items: [ReactNode, string, "up" | "down" | "demo" | "off" | "checking"][] = [
     [<Server size={12} key="s" />, `Backend: ${be.status}`, be.status === "up" ? "up" : be.status === "down" ? "down" : "checking"],
     [<Database size={12} key="d" />, `DB: ${db ?? "—"}`, db === "up" ? "up" : db ? "down" : "off"],
-    [<PlugZap size={12} key="m" />, "MT5: not configured", "off"],
-    [<Wifi size={12} key="f" />, L("Data: DEMO", "داده: نمایشی"), "demo"],
-    [<Bot size={12} key="a" />, "AI: not configured", "off"],
+    [<PlugZap size={12} key="m" />, `MT5: ${comp("mt5_connector") ?? "—"}`, comp("mt5_connector") === "connected" ? "up" : "off"],
+    [<Wifi size={12} key="f" />, `${L("Data", "داده")}: ${comp("market_data") ?? "—"}`, comp("market_data") === "manual" ? "up" : "demo"],
+    [<Bot size={12} key="a" />, `AI: ${comp("ai_provider") ?? "—"}`, comp("ai_provider") === "configured" ? "up" : "off"],
     [<Globe size={12} key="g" />, `Glass: ${engine}`, engine === "active" ? "up" : "demo"],
   ];
   return (

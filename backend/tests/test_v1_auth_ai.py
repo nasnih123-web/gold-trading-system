@@ -131,3 +131,9 @@ def test_no_live_order_routing_code_anywhere() -> None:
     mt5 = (root / "modules" / "connectors" / "mt5.py").read_text(encoding="utf-8")
     for forbidden in ("order_check", "order_calc", ".positions_close", "TRADE_ACTION"):
         assert forbidden not in mt5
+
+
+def test_audit_endpoint_lists_actions(db_client) -> None:  # type: ignore[no-untyped-def]
+    db_client.put("/api/v1/settings/secrets/groq_api_key", json={"value": "gsk_audit_test"}, headers=H)
+    rows = db_client.get("/api/v1/audit", headers=H).json()
+    assert rows[0]["action"] == "secret.set" and "gsk_audit_test" not in str(rows)

@@ -2,7 +2,9 @@ import { useMemo, useRef, useState } from "react";
 import RulesForm from "./RulesForm";
 import { CheckCircle2, Plus, ShieldAlert, Sparkles, Trash2, XCircle } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { Badge, Button, Card, FutureButton, Notice, PageHeader, Segmented, Tabs, inputCls } from "@/design-system/ui";
+import { Badge, Button, Card, Notice, PageHeader, Segmented, Tabs, inputCls } from "@/design-system/ui";
+import { useBackend } from "@/hooks/useBackend";
+import { apiPost } from "@/services/api";
 import { toast } from "@/design-system/toast";
 
 interface Node { id: string; kind: "indicator" | "price" | "timeframe" | "logic" | "entry" | "exit" | "risk"; label: string; x: number; y: number }
@@ -71,7 +73,7 @@ function Visual() {
         <div className="mt-4 grid gap-2">
           <Button icon={<Trash2 size={14} />} disabled={!selected} onClick={() => { setNodes((ns) => ns.filter((x) => x.id !== selected)); setEdges((es) => es.filter((x) => x.from !== selected && x.to !== selected)); setSelected(null); }}>{L("Delete selected", "حذف انتخاب‌شده")}</Button>
           <Button variant="primary" onClick={() => toast({ kind: "info", title: L("The flow canvas is a preview", "بوم جریان فقط پیش‌نمایش است"), body: L("Use the Rule Builder tab to save a real, backtestable strategy.", "برای ذخیره استراتژی واقعی و قابل بک‌تست از تب «سازنده قوانین» استفاده کنید.") })}>{L("Save draft", "ذخیره پیش‌نویس")}</Button>
-          <FutureButton>{L("Send to Backtest", "ارسال به بک‌تست")}</FutureButton>
+          <Button onClick={() => toast({ kind: "info", title: L("Preview only", "فقط پیش‌نمایش"), body: L("The flow canvas does not compile to rules yet. Use the Rule Builder, then Backtest Lab.", "بوم جریان هنوز به قوانین تبدیل نمی‌شود. از سازنده قوانین و سپس آزمایشگاه بک‌تست استفاده کنید.") })}>{L("Send to Backtest", "ارسال به بک‌تست")}</Button>
         </div>
       </Card>
     </div>
@@ -95,6 +97,8 @@ function validate(lang: string, src: string): { ok: boolean; msgs: string[] } {
   return { ok: msgs.length === 0, msgs };
 }
 
+interface PineResult { definition: Record<string, unknown> | null; valid: boolean; errors: string[]; unsupported: { line: number; text: string; reason: string }[]; notes: string[] }
+
 function CodeEditor() {
   const { L } = useI18n();
   const [lang, setLang] = useState("dsl");
@@ -102,6 +106,15 @@ function CodeEditor() {
   const [prev] = useState(SAMPLES.dsl);
   const [compare, setCompare] = useState(false);
   const v = validate(lang, src);
+  const be = useBackend();
+  const [conv, setConv] = useState<PineResult | null>(null);
+  const [name, setName] = useState("Converted from Pine");
+  const convert = async () => { try { setConv(await apiPost<PineResult>("/strategies/convert/pine", { source: src })); } catch (e) { toast({ kind: "warn", title: L("Conversion failed", "تبدیل ناموفق"), body: (e as Error).message }); } };
+  const saveConv = async () => {
+    if (!conv?.valid) return;
+    try { await apiPost("/strategies", { name, definition: conv.definition, source_type: "PINE", source_code: src }); toast({ kind: "success", title: L("Saved as a DRAFT strategy (PINE)", "به‌عنوان استراتژی پیش‌نویس (PINE) ذخیره شد"), body: L("Review the default stop loss before backtesting.", "پیش از بک‌تست حد ضرر پیش‌فرض را بازبینی کنید.") }); }
+    catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); }
+  };
   const html = src.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/(\/\/.*)$/gm, '<span style="color:var(--text-3)">$1</span>').replace(/("[^"]*")/g, '<span style="color:var(--teal)">$1</span>').replace(KW, '<span style="color:var(--gold)">$1</span>').replace(/\b(\d+(\.\d+)?)\b/g, '<span style="color:var(--warn)">$1</span>');
   const diff = useMemo(() => { const a = prev.split("\n"), b = src.split("\n"); return b.map((l, i) => ({ l, changed: a[i] !== l })); }, [prev, src]);
   return (
@@ -117,7 +130,17 @@ function CodeEditor() {
           {v.ok ? <div className="flex items-center gap-2 text-[13px] text-pos"><CheckCircle2 size={16} />{L("No issues found", "مشکلی یافت نشد")}</div>
             : <ul className="space-y-1.5" dir="ltr">{v.msgs.map((m) => <li key={m} className="flex gap-2 text-[12px] text-warn"><XCircle size={13} className="mt-[3px] shrink-0" />{m}</li>)}</ul>}
         </Card>
-        <Notice tone="neg" icon={<ShieldAlert size={16} className="mt-[2px] shrink-0" />}>{L("Imported code is parsed as text only. It is never executed — not in Phase 0, and later only inside an isolated sandbox after conversion to the internal DSL.", "کد وارداتی فقط به‌صورت متن تحلیل می‌شود و هرگز اجرا نمی‌شود — در فاز صفر هرگز، و بعدها فقط در محیط ایزوله پس از تبدیل به DSL داخلی.")}</Notice>
+        <Notice tone="neg" icon={<ShieldAlert size={16} className="mt-[2px] shrink-0" />}>{L("Imported code is parsed as text only and never executed. Pine Script can be partially converted to the internal rule DSL; MQL5 is analysed statically only.", "کد وارداتی فقط به‌صورت متن تحلیل می‌شود و هرگز اجرا نمی‌شود. Pine Script به‌طور جزئی به DSL قوانین داخلی تبدیل می‌شود؛ MQL5 فقط ایستا تحلیل می‌شود.")}</Notice>
+        {lang === "pine" && <Card title={L("Convert to rules (partial)", "تبدیل به قوانین (جزئی)")}>
+          <Button variant="primary" disabledReason={be.status !== "up" ? L("Backend offline", "Backend آفلاین") : undefined} onClick={convert}>{L("Convert", "تبدیل")}</Button>
+          {conv && <div className="mt-3 grid gap-2 text-[12px]">
+            <div>{conv.valid ? <Badge tone="pos">{L("valid draft", "پیش‌نویس معتبر")}</Badge> : <Badge tone="neg">{L("not convertible", "غیرقابل تبدیل")}</Badge>}</div>
+            {conv.errors.map((e) => <div key={e} className="text-warn" dir="ltr">{e}</div>)}
+            {conv.unsupported.length > 0 && <div><div className="font-semibold">{L("Not converted", "تبدیل نشده")}:</div><ul dir="ltr" className="list-disc ps-4 text-fg-3">{conv.unsupported.map((u) => <li key={u.line + u.text}>L{u.line}: {u.text} — {u.reason}</li>)}</ul></div>}
+            {conv.notes.map((n) => <Notice key={n} tone="warn"><span dir="ltr">{n}</span></Notice>)}
+            {conv.valid && <><input aria-label={L("Strategy name", "نام استراتژی")} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /><Button size="sm" onClick={saveConv}>{L("Save as strategy", "ذخیره به‌عنوان استراتژی")}</Button></>}
+          </div>}
+        </Card>}
         <Card title={L("Version comparison", "مقایسه نسخه")} actions={<Button size="sm" variant="ghost" onClick={() => setCompare((c) => !c)}>{compare ? L("Hide", "پنهان") : L("Show", "نمایش")}</Button>}>
           {compare ? <pre dir="ltr" className="max-h-48 overflow-auto text-[11.5px]">{diff.map((d, i) => <div key={i} className={d.changed ? "bg-[var(--warn-soft)] text-warn" : "text-fg-3"}>{d.changed ? "~ " : "  "}{d.l}</div>)}</pre>
             : <p className="text-[12px] text-fg-3">{L("Compares the editor with the last saved version.", "ویرایشگر را با آخرین نسخه ذخیره‌شده مقایسه می‌کند.")}</p>}
@@ -127,25 +150,51 @@ function CodeEditor() {
   );
 }
 
+const NL_PROMPT = `Convert the trading rules below into ONE JSON object for the Gold Trading System rule DSL and reply with JSON only.
+Schema: {"schema_version":1,"indicators":{name:{"type":"sma|ema|rsi|atr|highest|lowest","period":int,"source":"open|high|low|close"}},
+"entry_long":{"all":[cond],"any":[cond]},"entry_short":{...},"exit_long":{...},"exit_short":{...},
+"stop_loss":{"type":"atr|percent|points","value":number,"period":int},"take_profit":{"type":"r_multiple|percent|points","value":number}}
+cond = {"op":"cross_above|cross_below|gt|lt","left":indicator-name|price|number,"right":indicator-name|price|number}. Omit groups you do not need.
+Rules:
+`;
+
 function Natural() {
   const { L, lang } = useI18n();
-  const [text, setText] = useState(lang === "fa" ? "وقتی روند تایم چهار ساعته صعودی است و قیمت سقف جلسه آسیا را در تایم ۱۵ دقیقه می‌شکند، خرید کن. حد ضرر زیر آخرین کف، حد سود دو برابر ریسک." : "Buy when the H4 trend is up and price breaks the Asian session high on M15. Stop below the last swing low, target 2R.");
+  const [text, setText] = useState(lang === "fa" ? "وقتی EMA بیست از EMA پنجاه به بالا عبور کرد خرید کن؛ وقتی به پایین عبور کرد بفروش. حد ضرر دو برابر ATR چهارده، حد سود دو برابر ریسک." : "Buy when EMA 20 crosses above EMA 50; sell when it crosses below. Stop at 2x ATR(14), target 2R.");
+  const be = useBackend();
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<{ json: string; valid: boolean | null; errors: string[]; model?: string } | null>(null);
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ content: string; provider: string; model: string }>("/ai/chat", { messages: [{ role: "user", content: NL_PROMPT + text }] }, 120000);
+      const m = r.content.match(/\{[\s\S]*\}/);
+      const json = m ? m[0] : r.content;
+      let valid: boolean | null = null; let errors: string[] = [];
+      try { const v = await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", JSON.parse(json)); valid = v.valid; errors = v.errors; } catch { valid = false; errors = [L("The AI answer is not valid JSON.", "پاسخ AI یک JSON معتبر نیست.")]; }
+      setDraft({ json, valid, errors, model: `${r.provider} · ${r.model}` });
+    } catch (e) { setDraft({ json: "", valid: null, errors: [(e as Error).message] }); } finally { setBusy(false); }
+  };
+  const saveDraft = async () => {
+    if (!draft?.valid) return;
+    try { await apiPost("/strategies", { name: "AI draft", definition: JSON.parse(draft.json), source_type: "NATURAL_LANGUAGE", source_code: text }); toast({ kind: "success", title: L("Saved as a DRAFT strategy", "به‌عنوان استراتژی پیش‌نویس ذخیره شد") }); }
+    catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); }
+  };
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <Card title={L("Describe your rules", "قوانین را توصیف کنید")}>
         <textarea aria-label="Rules in natural language" value={text} onChange={(e) => setText(e.target.value)} rows={9} className={`${inputCls} h-auto py-2 leading-7`} />
-        <div className="mt-3 flex gap-2"><FutureButton variant="primary" icon={<Sparkles size={15} />}>{L("Generate structured draft (AI)", "تولید پیش‌نویس ساختاریافته (AI)")}</FutureButton></div>
+        <div className="mt-3 flex gap-2"><Button variant="primary" icon={<Sparkles size={15} />} disabledReason={be.status !== "up" ? L("Backend offline", "Backend آفلاین") : busy ? "…" : undefined} onClick={generate}>{L("Generate structured draft (AI)", "تولید پیش‌نویس ساختاریافته (AI)")}</Button></div>
+        <p className="mt-2 text-[11.5px] text-fg-3">{L("Needs an AI provider key (Settings → AI Providers). The draft is validated by the backend and saved only when you choose.", "نیازمند کلید ارائه‌دهنده AI است (تنظیمات ← ارائه‌دهندگان AI). پیش‌نویس توسط Backend اعتبارسنجی و فقط با انتخاب شما ذخیره می‌شود.")}</p>
       </Card>
       <Card title={L("Structured draft", "پیش‌نویس ساختاریافته")} subtitle={L("Editable and validated before use", "قبل از استفاده قابل ویرایش و اعتبارسنجی است")}>
-        <Notice tone="teal">{L("No AI provider is configured in Phase 0, so no draft is generated. The output will appear here in this exact schema and must pass validation before it can be saved.", "در فاز صفر ارائه‌دهنده AI پیکربندی نشده و پیش‌نویسی تولید نمی‌شود. خروجی در همین قالب نمایش داده می‌شود و باید پیش از ذخیره اعتبارسنجی شود.")}</Notice>
-        <pre dir="ltr" className="mt-3 rounded-[12px] bg-surface-2 p-3 text-[12px] text-fg-2">{`{
-  "entry_rules": [ /* … */ ],
-  "exit_rules": [ /* … */ ],
-  "stop_loss": { /* … */ },
-  "take_profit": { /* … */ },
-  "validation_status": "UNVALIDATED",
-  "execution_mode": "ANALYSIS_ONLY"
-}`}</pre>
+        {!draft && <Notice tone="teal">{L("The AI drafts a rule definition in the internal schema; it must pass validation before it can be saved, and it never trades.", "AI یک تعریف قانون در قالب داخلی پیش‌نویس می‌کند؛ پیش از ذخیره باید اعتبارسنجی شود و هرگز معامله نمی‌کند.")}</Notice>}
+        {draft && <>
+          <div className="flex flex-wrap gap-2">{draft.valid === true && <Badge tone="pos">{L("valid", "معتبر")}</Badge>}{draft.valid === false && <Badge tone="neg">{L("invalid", "نامعتبر")}</Badge>}{draft.model && <Badge>{draft.model}</Badge>}</div>
+          {draft.errors.map((e) => <div key={e} className="mt-1 text-[12px] text-warn" dir="auto">{e}</div>)}
+          {draft.json && <pre dir="ltr" className="mt-3 max-h-72 overflow-auto rounded-[12px] bg-surface-2 p-3 text-[12px] text-fg-2">{draft.json}</pre>}
+          {draft.valid && <div className="mt-2"><Button size="sm" onClick={saveDraft}>{L("Save as strategy", "ذخیره به‌عنوان استراتژی")}</Button></div>}
+        </>}
         <div className="mt-2"><Badge>{L("schema: shared/schemas/Strategy.schema.json", "قالب: shared/schemas/Strategy.schema.json")}</Badge></div>
       </Card>
     </div>

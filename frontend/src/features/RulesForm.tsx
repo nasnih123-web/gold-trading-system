@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Plus, Save, Trash2, XCircle } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { Button, Card, Field, Notice, Segmented, inputCls } from "@/design-system/ui";
+import { Button, Card, Field, Notice, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useBackend } from "@/hooks/useBackend";
 import { apiGet, apiPost, type StrategyRow } from "@/services/api";
@@ -17,38 +17,51 @@ const OPS: { v: Op; en: string; fa: string }[] = [
   { v: "gt", en: ">", fa: "بزرگ‌تر از" }, { v: "lt", en: "<", fa: "کوچک‌تر از" },
 ];
 
-export function toDefinition(inds: Ind[], longC: Cond[], shortC: Cond[], logic: "all" | "any", sl: { type: string; value: string; period: string }, tp: { type: string; value: string }) {
+export type GroupKey = "entry_long" | "entry_short" | "exit_long" | "exit_short";
+export const GROUP_KEYS: GroupKey[] = ["entry_long", "entry_short", "exit_long", "exit_short"];
+/** One rule group exactly as the engine evaluates it: every ALL condition AND at least one ANY condition (when present). */
+export interface Group { all: Cond[]; any: Cond[] }
+export type Groups = Record<GroupKey, Group>;
+export interface Extras { trailing: { type: string; value: string; period: string }; exitAfterBars: string }
+export const emptyGroups = (): Groups => ({ entry_long: { all: [], any: [] }, entry_short: { all: [], any: [] }, exit_long: { all: [], any: [] }, exit_short: { all: [], any: [] } });
+const NO_EXTRAS: Extras = { trailing: { type: "none", value: "", period: "14" }, exitAfterBars: "" };
+
+export function toDefinition(inds: Ind[], groups: Groups, sl: { type: string; value: string; period: string }, tp: { type: string; value: string }, extras: Extras = NO_EXTRAS) {
   const operand = (s: string) => (s.trim() !== "" && !Number.isNaN(Number(s)) ? Number(s) : s.trim());
-  const group = (cs: Cond[]) => (cs.length ? { [logic]: cs.map((c) => ({ op: c.op, left: operand(c.left), right: operand(c.right) })) } : undefined);
+  const conds = (cs: Cond[]) => cs.map((c) => ({ op: c.op, left: operand(c.left), right: operand(c.right) }));
   const d: Record<string, unknown> = {
     schema_version: 1,
     indicators: Object.fromEntries(inds.filter((i) => i.key.trim()).map((i) => [i.key.trim(), { type: i.type, period: Number(i.period), source: i.source }])),
     stop_loss: { type: sl.type, value: Number(sl.value), ...(sl.type === "atr" ? { period: Number(sl.period) } : {}) },
   };
-  const gl = group(longC), gs = group(shortC);
-  if (gl) d.entry_long = gl;
-  if (gs) d.entry_short = gs;
+  for (const k of GROUP_KEYS) {
+    const g = groups[k];
+    if (g.all.length || g.any.length) d[k] = { ...(g.all.length ? { all: conds(g.all) } : {}), ...(g.any.length ? { any: conds(g.any) } : {}) };
+  }
   if (tp.type !== "none") d.take_profit = { type: tp.type, value: Number(tp.value) };
+  if (extras.trailing.type !== "none") d.trailing_stop = { type: extras.trailing.type, value: Number(extras.trailing.value), ...(extras.trailing.type === "atr" ? { period: Number(extras.trailing.period) } : {}) };
+  if (extras.exitAfterBars.trim()) d.exit_after_bars = Number(extras.exitAfterBars);
   return d;
 }
 
-type Def = { indicators?: Record<string, { type: IndType; period: number; source?: Ind["source"] }>; entry_long?: Record<string, { op: Op; left: unknown; right: unknown }[]>;
-  entry_short?: Record<string, { op: Op; left: unknown; right: unknown }[]>; stop_loss: { type: string; value: number; period?: number }; take_profit?: { type: string; value: number };
-  exit_long?: unknown; exit_short?: unknown };
+type RawCond = { op: Op; left: unknown; right: unknown };
+type RawGroup = { all?: RawCond[]; any?: RawCond[] } | null | undefined;
+type Def = { indicators?: Record<string, { type: IndType; period: number; source?: Ind["source"] }>; entry_long?: RawGroup; entry_short?: RawGroup; exit_long?: RawGroup; exit_short?: RawGroup;
+  stop_loss: { type: string; value: number; period?: number }; take_profit?: { type: string; value: number } | null;
+  trailing_stop?: { type: string; value: number; period?: number } | null; exit_after_bars?: number | null };
 
-/** Inverse of toDefinition. Returns null when the definition uses something this form cannot show faithfully. */
+/** Inverse of toDefinition: every group (entry and exit, ALL and ANY parts) is editable (KNOWN_ISSUES #19). */
 export function fromDefinition(d: Def) {
-  const groups = [d.entry_long, d.entry_short].filter(Boolean) as Record<string, unknown[]>[];
-  const keys = new Set(groups.flatMap((g) => Object.keys(g).filter((k) => (g[k] as unknown[]).length)));
-  if (keys.size > 1) return null; // mixes ALL and ANY
-  const logic = (keys.values().next().value ?? "all") as "all" | "any";
-  const rows = (g?: Record<string, { op: Op; left: unknown; right: unknown }[]>) => (g?.[logic] ?? []).map((c) => ({ op: c.op, left: String(c.left), right: String(c.right) }));
+  const rows = (cs?: RawCond[]) => (cs ?? []).map((c) => ({ op: c.op, left: String(c.left), right: String(c.right) }));
+  const groups = emptyGroups();
+  for (const k of GROUP_KEYS) { const g = d[k]; if (g) groups[k] = { all: rows(g.all), any: rows(g.any) }; }
   return {
     inds: Object.entries(d.indicators ?? {}).map(([key, v]) => ({ key, type: v.type, period: String(v.period), source: v.source ?? "close" })) as Ind[],
-    longC: rows(d.entry_long), shortC: rows(d.entry_short), logic,
+    groups,
     sl: { type: d.stop_loss.type, value: String(d.stop_loss.value), period: String(d.stop_loss.period ?? 14) },
     tp: d.take_profit ? { type: d.take_profit.type, value: String(d.take_profit.value) } : { type: "none", value: "" },
-    exits: { ...(d.exit_long ? { exit_long: d.exit_long } : {}), ...(d.exit_short ? { exit_short: d.exit_short } : {}) },
+    extras: { trailing: d.trailing_stop ? { type: d.trailing_stop.type, value: String(d.trailing_stop.value), period: String(d.trailing_stop.period ?? 14) } : { type: "none", value: "", period: "14" },
+      exitAfterBars: d.exit_after_bars ? String(d.exit_after_bars) : "" } as Extras,
   };
 }
 
@@ -71,34 +84,44 @@ function CondRows({ title, rows, set, operands }: { title: string; rows: Cond[];
   );
 }
 
+function GroupEditor({ title, g, set, operands }: { title: string; g: Group; set: (g: Group) => void; operands: string[] }) {
+  const { L } = useI18n();
+  return (
+    <div className="grid gap-2 rounded-[12px] border border-line p-3">
+      <div className="text-[13px] font-semibold">{title}</div>
+      <CondRows title={L("ALL of these", "همه این‌ها")} rows={g.all} set={(r) => set({ ...g, all: r })} operands={operands} />
+      <CondRows title={L("AND at least ONE of these", "و دست‌کم یکی از این‌ها")} rows={g.any} set={(r) => set({ ...g, any: r })} operands={operands} />
+    </div>
+  );
+}
+
 export default function RulesForm() {
   const { L } = useI18n();
   const be = useBackend();
   const [name, setName] = useState("My EMA strategy");
   const [inds, setInds] = useState<Ind[]>([{ key: "fast", type: "ema", period: "20", source: "close" }, { key: "slow", type: "ema", period: "50", source: "close" }]);
-  const [logic, setLogic] = useState<"all" | "any">("all");
-  const [longC, setLongC] = useState<Cond[]>([{ left: "fast", op: "cross_above", right: "slow" }]);
-  const [shortC, setShortC] = useState<Cond[]>([{ left: "fast", op: "cross_below", right: "slow" }]);
+  const [groups, setGroups] = useState<Groups>(() => ({ ...emptyGroups(), entry_long: { all: [{ left: "fast", op: "cross_above", right: "slow" }], any: [] }, entry_short: { all: [{ left: "fast", op: "cross_below", right: "slow" }], any: [] } }));
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
+  const setG = (k: GroupKey) => (g: Group) => setGroups((x) => ({ ...x, [k]: g }));
   const [sl, setSl] = useState({ type: "atr", value: "2", period: "14" });
   const [tp, setTp] = useState({ type: "r_multiple", value: "2" });
   const [check, setCheck] = useState<{ valid: boolean; errors: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<StrategyRow[]>([]);
   const [target, setTarget] = useState("new");
-  const [exits, setExits] = useState<Record<string, unknown>>({});
   const [loadErr, setLoadErr] = useState<string | null>(null);
   useEffect(() => { if (be.status === "up") apiGet<StrategyRow[]>("/strategies").then(setList).catch(() => setList([])); }, [be.status]);
   const pick = (id: string) => {
     setTarget(id); setLoadErr(null); setCheck(null);
-    if (id === "new") { setExits({}); return; }
+    if (id === "new") return;
     const row = list.find((r) => r.id === id);
-    const f = row?.definition ? fromDefinition(row.definition as unknown as Def) : null;
-    if (!row || !f) { setLoadErr(L("This version mixes ALL and ANY groups and cannot be edited here.", "این نسخه گروه‌های «همه» و «هرکدام» را ترکیب کرده و اینجا قابل ویرایش نیست.")); setTarget("new"); return; }
-    setName(row.name); setInds(f.inds); setLongC(f.longC); setShortC(f.shortC); setLogic(f.logic); setSl(f.sl); setTp(f.tp); setExits(f.exits);
+    if (!row?.definition) { setLoadErr(L("This strategy has no definition to load.", "این استراتژی تعریفی برای بارگذاری ندارد.")); setTarget("new"); return; }
+    const f = fromDefinition(row.definition as unknown as Def);
+    setName(row.name); setInds(f.inds); setGroups(f.groups); setSl(f.sl); setTp(f.tp); setExtras(f.extras);
   };
   const targetRow = list.find((r) => r.id === target);
   const operands = useMemo(() => [...inds.map((i) => i.key.trim()).filter(Boolean), ...PRICES], [inds]);
-  const def = { ...toDefinition(inds, longC, shortC, logic, sl, tp), ...exits };
+  const def = toDefinition(inds, groups, sl, tp, extras);
   const offline = be.status !== "up" ? L("Backend is not reachable.", "Backend در دسترس نیست.") : undefined;
 
   const validate = async () => { setBusy(true); try { setCheck(await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", def)); } catch (e) { setCheck({ valid: false, errors: [(e as Error).message] }); } finally { setBusy(false); } };
@@ -108,7 +131,7 @@ export default function RulesForm() {
       const v = await apiPost<{ valid: boolean; errors: string[] }>("/strategies/validate", def); setCheck(v);
       if (!v.valid) return;
       if (targetRow) {
-        const v = await apiPost<{ version: number }>(`/strategies/${targetRow.id}/versions`, { definition: def });
+        const v = await apiPost<{ version: number }>(`/strategies/${targetRow.id}/versions`, { definition: def, source_type: "VISUAL" });
         setList(await apiGet<StrategyRow[]>("/strategies"));
         toast({ kind: "success", title: L(`Saved as version ${v.version}`, `به‌عنوان نسخه ${v.version} ذخیره شد`), body: L("Earlier versions are kept unchanged.", "نسخه‌های قبلی بدون تغییر حفظ می‌شوند.") });
         return;
@@ -136,11 +159,17 @@ export default function RulesForm() {
             ))}
           </div>
         </Card>
-        <Card title={L("Entry rules", "قوانین ورود")} actions={<Segmented size="sm" label="Logic" value={logic} onChange={setLogic} options={[{ value: "all", label: L("ALL must hold", "همه برقرار") }, { value: "any", label: L("ANY holds", "هرکدام") }]} />}>
-          <div className="grid gap-4">
-            <CondRows title={L("Buy (long) when", "خرید وقتی")} rows={longC} set={setLongC} operands={operands} />
-            <CondRows title={L("Sell (short) when", "فروش وقتی")} rows={shortC} set={setShortC} operands={operands} />
-            <p className="text-[11.5px] text-fg-3">{L("Signals are read on a closed candle and filled at the next candle's open. An opposite signal closes the position.", "سیگنال روی کندل بسته‌شده خوانده و در باز شدن کندل بعد اجرا می‌شود. سیگنال مخالف پوزیشن را می‌بندد.")}</p>
+        <Card title={L("Entry rules", "قوانین ورود")}>
+          <div className="grid gap-3">
+            <GroupEditor title={L("Buy (long) when", "خرید وقتی")} g={groups.entry_long} set={setG("entry_long")} operands={operands} />
+            <GroupEditor title={L("Sell (short) when", "فروش وقتی")} g={groups.entry_short} set={setG("entry_short")} operands={operands} />
+            <p className="text-[11.5px] text-fg-3">{L("Signals are read on a closed candle and filled at the next candle's open. An opposite entry signal also closes the position.", "سیگنال روی کندل بسته‌شده خوانده و در باز شدن کندل بعد اجرا می‌شود. سیگنال ورود مخالف هم پوزیشن را می‌بندد.")}</p>
+          </div>
+        </Card>
+        <Card title={L("Exit rules (optional)", "قوانین خروج (اختیاری)")}>
+          <div className="grid gap-3">
+            <GroupEditor title={L("Close a long when", "بستن خرید وقتی")} g={groups.exit_long} set={setG("exit_long")} operands={operands} />
+            <GroupEditor title={L("Close a short when", "بستن فروش وقتی")} g={groups.exit_short} set={setG("exit_short")} operands={operands} />
           </div>
         </Card>
         <Card title={L("Exits", "خروج")}>
@@ -149,6 +178,9 @@ export default function RulesForm() {
             <Field label={L("Stop value", "مقدار حد ضرر")}>{(id) => <input id={id} className={`${inputCls} num`} value={sl.value} onChange={(e) => setSl({ ...sl, value: e.target.value })} />}</Field>
             <Field label={L("Take-profit type", "نوع حد سود")}>{(id) => <select id={id} className={inputCls} value={tp.type} onChange={(e) => setTp({ ...tp, type: e.target.value })}><option value="r_multiple">R ×</option><option value="percent">%</option><option value="points">{L("Price points", "واحد قیمت")}</option><option value="none">{L("None", "ندارد")}</option></select>}</Field>
             <Field label={L("Target value", "مقدار حد سود")}>{(id) => <input id={id} className={`${inputCls} num`} disabled={tp.type === "none"} value={tp.value} onChange={(e) => setTp({ ...tp, value: e.target.value })} />}</Field>
+            <Field label={L("Trailing stop", "حد ضرر متحرک")}>{(id) => <select id={id} className={inputCls} value={extras.trailing.type} onChange={(e) => setExtras({ ...extras, trailing: { ...extras.trailing, type: e.target.value } })}><option value="none">{L("None", "ندارد")}</option><option value="atr">ATR ×</option><option value="percent">%</option><option value="points">{L("Price points", "واحد قیمت")}</option></select>}</Field>
+            <Field label={L("Trailing value", "مقدار متحرک")}>{(id) => <input id={id} className={`${inputCls} num`} disabled={extras.trailing.type === "none"} value={extras.trailing.value} onChange={(e) => setExtras({ ...extras, trailing: { ...extras.trailing, value: e.target.value } })} />}</Field>
+            <Field label={L("Exit after N bars", "خروج پس از N کندل")}>{(id) => <input id={id} className={`${inputCls} num`} placeholder={L("off", "خاموش")} value={extras.exitAfterBars} onChange={(e) => setExtras({ ...extras, exitAfterBars: e.target.value.replace(/\D/g, "") })} />}</Field>
           </div>
         </Card>
       </div>
@@ -160,7 +192,6 @@ export default function RulesForm() {
             {loadErr && <Notice tone="warn">{loadErr}</Notice>}
             {targetRow ? <p className="text-[12px] text-fg-3">{L(`Will be saved as version ${(targetRow.version ?? 0) + 1} of “${targetRow.name}”. Earlier versions stay unchanged and backtests keep pointing to the version they ran on.`, `به‌عنوان نسخه ${(targetRow.version ?? 0) + 1} از «${targetRow.name}» ذخیره می‌شود. نسخه‌های قبلی تغییر نمی‌کنند و هر بک‌تست به نسخه خودش اشاره دارد.`)}</p>
               : <Field label={L("Strategy name", "نام استراتژی")}>{(id) => <input id={id} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />}</Field>}
-            {Object.keys(exits).length > 0 && <Notice tone="teal">{L("This version has exit-rule groups; they are kept as they are.", "این نسخه گروه قوانین خروج دارد؛ بدون تغییر حفظ می‌شوند.")}</Notice>}
             <div className="flex gap-2">
               <Button disabledReason={offline ?? (busy ? "…" : undefined)} onClick={validate}>{L("Validate", "اعتبارسنجی")}</Button>
               <Button variant="primary" icon={<Save size={15} />} disabledReason={offline ?? (busy ? "…" : !name.trim() ? L("Enter a name.", "نام را وارد کنید.") : undefined)} onClick={save}>{targetRow ? L("Save new version", "ذخیره نسخه جدید") : L("Save draft", "ذخیره پیش‌نویس")}</Button>

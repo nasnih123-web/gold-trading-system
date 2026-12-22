@@ -158,7 +158,7 @@ export default function Backtest() {
               {!useSaved && <Field label={L("Commission / lot / side", "کمیسیون هر لات هر طرف")}>{(id) => <input id={id} className={`${inputCls} num`} value={comm} onChange={(e) => setComm(e.target.value)} />}</Field>}
             </div>
             <label className="flex items-center gap-2 text-[12.5px] text-fg-2"><input type="checkbox" checked={useSaved} onChange={(e) => setUseSaved(e.target.checked)} />{L(`Use my saved contract specification for ${symbol}`, `استفاده از مشخصات قرارداد ذخیره‌شده ${symbol}`)}</label>
-            {useSaved && saved && <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-3"><Badge tone={saved.verification === "VERIFIED" ? "pos" : "warn"}>{saved.verification}</Badge>
+            {useSaved && saved && <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-3"><Badge tone={saved.verification !== "UNVERIFIED" ? "pos" : "warn"}>{saved.verification}</Badge>
               <span dir="ltr" className="num">contract {saved.contract_size ?? "—"} · tick {saved.tick_size ?? "—"}/{saved.tick_value ?? "—"} · min {saved.min_volume ?? "—"} · step {saved.volume_step ?? "—"} · 1:{saved.leverage ?? "—"}</span></div>}
             <Segmented label={L("Position sizing", "تعیین حجم")} value={sizing} onChange={setSizing} options={[{ value: "fixed", label: L("Fixed lots", "لات ثابت") }, { value: "risk", label: L("% risk per trade", "٪ ریسک هر معامله") }]} />
             {sizing === "risk" && (
@@ -174,7 +174,7 @@ export default function Backtest() {
           </div>
         </Card>
         <div className="grid min-w-0 content-start gap-3">
-          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone={CLASS_TONE[res.data_class ?? "UNDECLARED"]}>{res.data_class ?? "UNDECLARED"} DATA</Badge>}{res.contract_spec && <Badge tone={res.contract_spec.verification === "VERIFIED" ? "pos" : "warn"}>{L("Contract spec", "مشخصات قرارداد")}: {res.contract_spec.verification}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
+          {res && <div className="flex flex-wrap items-center gap-2">{res.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone={CLASS_TONE[res.data_class ?? "UNDECLARED"]}>{res.data_class ?? "UNDECLARED"} DATA</Badge>}{res.contract_spec && <Badge tone={res.contract_spec.verification !== "UNVERIFIED" ? "pos" : "warn"}>{L("Contract spec", "مشخصات قرارداد")}: {res.contract_spec.verification}</Badge>}<span className="num text-[12px] text-fg-3">{res.bar_count} bars · {fmtDate(new Date(res.first_bar))} → {fmtDate(new Date(res.last_bar))}</span></div>}
           {res?.warnings.map((w) => <Notice key={w} tone="warn"><span dir="auto">{w}</span></Notice>)}
           {res?.reproducibility && (
             <Card title={L("Reproducibility", "تکرارپذیری")} actions={<Button size="sm" onClick={verifyRepro} disabledReason={!res.id ? L("Run was not saved.", "اجرا ذخیره نشده است.") : !res.reproducibility.reproducible_from_storage ? L("Inline CSV is not stored; import it as a dataset.", "CSV موقت ذخیره نمی‌شود؛ آن را به‌صورت دیتاست وارد کنید.") : reproBusy ? "…" : undefined}>{L("Re-run & compare", "اجرای مجدد و مقایسه")}</Button>}>
