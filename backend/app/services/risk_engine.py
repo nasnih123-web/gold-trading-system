@@ -23,6 +23,7 @@ currency (documented assumption of the v1 spec model).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -315,10 +316,21 @@ class EquitySnapshot:
     open_positions: int
     problems: list[str] = field(default_factory=list)
     positions: list[dict[str, Any]] = field(default_factory=list)
+    # Review N7: where the prices behind balance / equity / P&L came from (fills, closes and the current quotes of open
+    # positions). Any DEMO (synthetic) price makes the whole figure DEMO provenance - never a market result.
+    price_sources: list[str] = field(default_factory=list)
 
     @property
     def valid(self) -> bool:
         return self.status == "VALID"
+
+    @property
+    def demo_derived(self) -> bool:
+        return "DEMO" in self.price_sources
+
+    @property
+    def provenance(self) -> str | None:
+        return provenance_of(self.price_sources)
 
     def as_json(self) -> dict[str, Any]:
         def m(v: Decimal | None) -> str | None:
@@ -329,7 +341,34 @@ class EquitySnapshot:
                 "swap": m(self.swap), "unrealized_pnl": m(self.unrealized_pnl), "equity": m(self.equity),
                 "used_margin": m(self.used_margin), "free_margin": m(self.free_margin), "margin_status": self.margin_status,
                 "as_of": self.as_of.isoformat(), "open_positions": self.open_positions, "problems": self.problems,
-                "positions": self.positions}
+                "positions": self.positions, "provenance": self.provenance, "demo_derived": self.demo_derived,
+                "price_sources": self.price_sources, "provenance_warning": DEMO_WARNING if self.demo_derived else None}
+
+
+DEMO_WARNING = "DEMO provenance: derived from synthetic DEMO quotes - not a market result"
+_PRICE_SOURCE = re.compile(r"paper (?:fill|close) on ([A-Za-z_]+) quote")
+
+
+def provenance_of(sources: list[str] | set[str]) -> str | None:
+    """DEMO if any source is DEMO; the single source when there is one; MIXED for several; None when no price used."""
+    s = set(sources)
+    if not s:
+        return None
+    if "DEMO" in s:
+        return "DEMO"
+    return next(iter(s)) if len(s) == 1 else "MIXED"
+
+
+def note_price_sources(note: str | None) -> set[str]:
+    return set(_PRICE_SOURCE.findall(note or ""))
+
+
+def account_price_sources(db: Session, acc: TradingAccount) -> set[str]:
+    """Price sources recorded at fill / close time for every position of the account (open and closed)."""
+    out: set[str] = set()
+    for n in db.scalars(select(Position.note).where(Position.account_id == acc.id, Position.note.is_not(None))):
+        out |= note_price_sources(n)
+    return out
 
 
 def _sum(db: Session, acc: TradingAccount, types: tuple[str, ...] | None = None) -> Decimal:
@@ -364,9 +403,12 @@ def equity_snapshot(db: Session, user: User, acc: TradingAccount, cfg: RiskConfi
     margin_ok = True
     rows: list[dict[str, Any]] = []
     oldest = now
+    sources = account_price_sources(db, acc)
     positions = list(db.scalars(select(Position).where(Position.account_id == acc.id, Position.status == "OPEN")))
     for p in positions:
         u, qc, prob = position_unrealized(db, user, p, acc, cfg, now)
+        if qc.valid and qc.data_quality:
+            sources.add(qc.data_quality)
         if prob:
             problems.append(prob)
         else:
@@ -385,7 +427,8 @@ def equity_snapshot(db: Session, user: User, acc: TradingAccount, cfg: RiskConfi
         else:
             margin_ok = False
         rows.append({"id": str(p.id), "symbol": p.symbol, "unrealized_pnl": dec_str(u.quantize(CENT)) if u is not None else None,
-                     "quote": qc.status, "margin": dec_str(mg.amount.quantize(CENT)) if mg and mg.amount is not None else None})
+                     "quote": qc.status, "margin": dec_str(mg.amount.quantize(CENT)) if mg and mg.amount is not None else None,
+                     "quote_source": qc.data_quality})
     valid = not problems
     eq = bal + upnl if valid else None
     return EquitySnapshot(
@@ -393,7 +436,7 @@ def equity_snapshot(db: Session, user: User, acc: TradingAccount, cfg: RiskConfi
         _sum(db, acc, ("TRADE_PNL",)), _sum(db, acc, ("COMMISSION",)), _sum(db, acc, ("SWAP",)),
         upnl if valid else None, eq, used if margin_ok else None,
         (eq - used) if (eq is not None and margin_ok) else None, "OK" if margin_ok else "INCOMPLETE", oldest, len(positions),
-        problems, rows)
+        problems, rows, sorted(sources))
 
 
 # ---------------------------------------------------------------------------------------------- drawdown state

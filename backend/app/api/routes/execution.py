@@ -51,6 +51,8 @@ def account_out(db: Session, a: TradingAccount) -> dict:
             "unrealized_pnl": j["unrealized_pnl"], "equity": j["equity"], "equity_status": snap.status,
             "equity_as_of": j["as_of"], "equity_problems": snap.problems, "used_margin": j["used_margin"],
             "free_margin": j["free_margin"], "open_positions": snap.open_positions,
+            "provenance": j["provenance"], "demo_derived": j["demo_derived"], "price_sources": j["price_sources"],
+            "provenance_warning": j["provenance_warning"],
             "connection": "SIMULATED" if a.account_type == "PAPER" else ("MANUAL" if a.account_type == "MANUAL" else "NOT_CONFIGURED"),
             "data_source": "PAPER" if a.account_type == "PAPER" else "MANUAL", "created_at": a.created_at.isoformat()}
 
@@ -317,8 +319,10 @@ def portfolio(db: Session = Depends(get_session)) -> dict:
         o = account_out(db, a)
         cur = per.setdefault(a.currency, {"currency": a.currency, "balance": Decimal(0), "equity": Decimal(0), "unrealized_pnl": Decimal(0),
                                           "accounts": 0, "open_positions": 0, "realized_today": Decimal(0),
-                                          "equity_status": "VALID"})
+                                          "equity_status": "VALID", "demo_derived": False, "price_sources": []})
         cur["balance"] += Decimal(o["balance"])
+        cur["price_sources"] = sorted(set(cur["price_sources"]) | set(o["price_sources"]))
+        cur["demo_derived"] = cur["demo_derived"] or o["demo_derived"]  # one DEMO-priced account makes the total DEMO
         if o["equity"] is None or cur["equity"] is None:  # one unverifiable account makes the currency total unverifiable
             cur["equity"] = cur["unrealized_pnl"] = None
             cur["equity_status"] = "UNVERIFIED"
@@ -330,6 +334,8 @@ def portfolio(db: Session = Depends(get_session)) -> dict:
     for v in per.values():
         for k in ("balance", "equity", "unrealized_pnl", "realized_today"):
             v[k] = dec_str(v[k]) if v[k] is not None else None
+        v["provenance"] = R.provenance_of(v["price_sources"])
+        v["provenance_warning"] = R.DEMO_WARNING if v["demo_derived"] else None
     return {"accounts": len(accs), "by_currency": list(per.values()),
             "data_sources": sorted({"PAPER" if a.account_type == "PAPER" else "MANUAL" for a in accs})}
 

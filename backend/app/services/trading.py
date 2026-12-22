@@ -339,7 +339,14 @@ def order_out(o: Order) -> dict[str, Any]:
 
 
 def position_out(db: Session, user: User, p: Position, acc: TradingAccount) -> dict[str, Any]:
-    u = unrealized(db, user, p, acc) if p.status == "OPEN" else None
+    u = None
+    sources = R.note_price_sources(p.note)
+    if p.status == "OPEN":
+        raw, qc, _prob = R.position_unrealized(db, user, p, acc, R.risk_config(db, user))
+        u = raw.quantize(D("0.01")) if raw is not None else None
+        if qc.valid and qc.data_quality:
+            sources.add(qc.data_quality)
+    prov = R.provenance_of(sources)
     return {"id": str(p.id), "account_id": str(p.account_id), "symbol": p.symbol, "side": p.side, "volume": dec_str(p.volume),
             "entry_price": dec_str(p.entry_price), "stop_loss": dec_str(p.stop_loss) if p.stop_loss is not None else None,
             "take_profit": dec_str(p.take_profit) if p.take_profit is not None else None, "status": p.status, "mode": p.mode,
@@ -347,7 +354,8 @@ def position_out(db: Session, user: User, p: Position, acc: TradingAccount) -> d
             "close_price": dec_str(p.close_price) if p.close_price is not None else None,
             "realized_pnl": dec_str(p.realized_pnl) if p.realized_pnl is not None else None,
             "commission": dec_str(p.commission), "close_reason": p.close_reason,
-            "unrealized_pnl": str(u) if u is not None else None}
+            "unrealized_pnl": str(u) if u is not None else None, "price_provenance": prov,
+            "demo_derived": prov == "DEMO", "price_sources": sorted(sources)}
 
 
 def _validate_levels(side: str, entry: Decimal, sl: Decimal | None, tp: Decimal | None) -> None:
@@ -484,7 +492,8 @@ def _fill(db: Session, user: User, acc: TradingAccount, o: Order, px: Decimal, d
 
 
 def close_position(db: Session, user: User, acc: TradingAccount, p: Position, reason: str = "MANUAL",
-                   price: Decimal | None = None, commit: bool = True) -> dict[str, Any]:
+                   price: Decimal | None = None, commit: bool = True, data_quality: str | None = None) -> dict[str, Any]:
+    """`data_quality` labels where a caller-given price came from; it is recorded with the close (review N7)."""
     if p.status != "OPEN":
         raise TradingError("NOT_OPEN", "position is not open", 409)
     _replay_guard(acc)
@@ -492,6 +501,9 @@ def close_position(db: Session, user: User, acc: TradingAccount, p: Position, re
         qc = _quote_or_raise(db, user, p.symbol, R.risk_config(db, user))
         assert qc.bid is not None and qc.ask is not None
         price = qc.bid if p.side == "BUY" else qc.ask
+        data_quality = qc.data_quality
+    if data_quality:
+        p.note = f"{p.note}; paper close on {data_quality} quote" if p.note else f"paper close on {data_quality} quote"
     sm = _money(db, user, spec_for(db, user, p.symbol, acc), acc)
     sign = 1 if p.side == "BUY" else -1
     gross = ((price - p.entry_price) * sign * p.volume * sm.vpu).quantize(D("0.01"))
@@ -564,7 +576,8 @@ def process_market(db: Session, user: User) -> dict[str, int]:
             hit_tp = p.take_profit is not None and ((p.side == "BUY" and px >= p.take_profit) or (p.side == "SELL" and px <= p.take_profit))
             if hit_sl or hit_tp:
                 try:
-                    close_position(db, user, acc, p, "STOP_LOSS" if hit_sl else "TAKE_PROFIT", px, commit=False)
+                    close_position(db, user, acc, p, "STOP_LOSS" if hit_sl else "TAKE_PROFIT", px, commit=False,
+                                   data_quality=qc.data_quality)
                     closed += 1
                 except TradingError:
                     continue
