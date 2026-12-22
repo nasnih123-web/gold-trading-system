@@ -70,6 +70,9 @@ class Mt5In(BaseModel):
     server: str | None = Field(default=None, max_length=120)
     terminal_path: str | None = Field(default=None, max_length=400)
     symbol_map: dict[str, str] = Field(default_factory=dict)
+    symbol_suffix: str | None = Field(default=None, max_length=20, pattern=r"^[A-Za-z0-9._#-]*$")
+    stale_after_seconds: int = Field(default=30, ge=5, le=3600)
+    timeout_ms: int = Field(default=10000, ge=1000, le=120000)
 
 
 class TelegramIn(BaseModel):
@@ -159,6 +162,31 @@ def telegram_test(db: Session = Depends(get_session)) -> dict:
     except TelegramError as exc:
         raise HTTPException(502, str(exc)) from exc
     return {"sent": True}
+
+
+@router.get("/mt5/health")
+def mt5_health(refresh: bool = True, db: Session = Depends(get_session)) -> dict[str, Any]:
+    """Read-only MT5 connection health (Increment 7): status after a validated response, last successful sync, last
+    error, terminal and masked account summary. The last successful sync is persisted so it survives a restart."""
+    from app.modules.connectors.mt5 import MT5ReadConnector
+
+    user = get_or_create_owner(db)
+    b = broker_for(db, user)
+    saved = get_setting(db, user, "mt5_health", {}) or {}
+    if not isinstance(b, MT5ReadConnector):
+        st = b.status()
+        return {"connector": "mt5", "read_only": True, "status": st.status, "detail": st.detail,
+                "last_successful_sync": saved.get("last_successful_sync"), "last_error": saved.get("last_error"),
+                "validated_at": None, "terminal": None, "account": None, "reconnect_attempts": 0}
+    h = b.health(refresh=refresh)
+    if h["last_successful_sync"] is None:
+        h["last_successful_sync"] = saved.get("last_successful_sync")
+        h["last_successful_sync_source"] = "persisted (before this process started)" if saved.get("last_successful_sync") else None
+    new = {"last_successful_sync": h["last_successful_sync"], "last_error": h["last_error"], "status": h["status"]}
+    if new != saved:
+        set_setting(db, user, "mt5_health", new, audit=False)
+        db.commit()
+    return h
 
 
 @router.get("/connectors")

@@ -59,6 +59,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop.set()
         for t in tasks:
             await t
+        from app.modules.connectors.registry import shutdown_all
+
+        shutdown_all()  # release the MT5 terminal link (Increment 7)
 
 
 def create_app() -> FastAPI:

@@ -635,7 +635,14 @@ def reconcile(db: Session, user: User, acc: TradingAccount) -> dict[str, Any]:
         st = b.status()
         external = {"connector": st.as_json()}
         if st.status == "CONNECTED":
-            theirs = b.positions()
+            from app.modules.connectors.mt5 import MT5Error
+
+            try:
+                theirs = b.positions()
+            except MT5Error as e:
+                issues.append(f"broker read failed: {e.code}: {e.message}")
+                theirs = None
+        if st.status == "CONNECTED" and theirs is not None:
             ours = [p for p in positions if p.status == "OPEN"]
             external["broker_open_positions"] = len(theirs)
             external["local_open_positions"] = len(ours)

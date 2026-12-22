@@ -270,7 +270,12 @@ def provider_verify(symbol: str, profile: ProfileName = "default", db: Session =
     st = broker.status()
     if st.status != "CONNECTED":
         raise HTTPException(409, f"PROVIDER_NOT_CONFIGURED: broker connector is {st.status} ({st.detail})")
-    theirs = broker.symbol_spec(symbol)
+    from app.modules.connectors.mt5 import MT5Error
+
+    try:
+        theirs = broker.symbol_spec(symbol)
+    except MT5Error as e:
+        raise HTTPException(409, f"PROVIDER_ERROR: {e.code}: {e.message}") from e
     if not theirs:
         raise HTTPException(409, f"broker has no specification for {symbol}")
     mismatches = []
