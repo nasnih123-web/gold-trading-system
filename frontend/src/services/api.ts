@@ -46,7 +46,7 @@ export async function apiGet<T>(path: string, timeoutMs = 4000): Promise<T> {
     const r = await fetch(`${c.baseUrl}/api/v1${path}`, { headers: authHeaders(c), signal: ctl.signal });
     if (!r.ok) {
       const d = await r.json().catch(() => null);
-      throw new ApiError(r.status, typeof d?.detail === "string" ? d.detail : `HTTP ${r.status}`);
+      throw new ApiError(r.status, typeof d?.detail === "string" ? d.detail : typeof d?.detail?.message === "string" ? `${d.detail.code}: ${d.detail.message}` : `HTTP ${r.status}`);
     }
     return (await r.json()) as T;
   } finally { clearTimeout(id); }
@@ -72,7 +72,7 @@ async function apiSend<T>(method: "POST" | "PUT", path: string, body: unknown, t
     const data = await r.json().catch(() => null);
     if (!r.ok) {
       const d = data?.detail ?? (data?.error ? `${data.error}${data.reasons ? ": " + data.reasons.join(" ") : ""}` : undefined);
-      const msg = typeof d === "string" ? d : Array.isArray(d) ? d.map((e: { loc?: unknown[]; msg: string }) => `${(e.loc ?? []).slice(1).join(".")}: ${e.msg}`).join("; ") : `HTTP ${r.status}`;
+      const msg = typeof d === "string" ? d : d && typeof d === "object" && !Array.isArray(d) && typeof d.message === "string" ? `${d.code ?? ""}: ${d.message}` : Array.isArray(d) ? d.map((e: { loc?: unknown[]; msg: string }) => `${(e.loc ?? []).slice(1).join(".")}: ${e.msg}`).join("; ") : `HTTP ${r.status}`;
       throw new ApiError(r.status, msg);
     }
     return data as T;

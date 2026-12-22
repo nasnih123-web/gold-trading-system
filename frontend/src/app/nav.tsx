@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Bell, Bot, BriefcaseBusiness, CandlestickChart, Database, FlaskConical, Gauge, Landmark, LayoutDashboard, LineChart, Newspaper, Settings, ShieldAlert, Shapes, Workflow, Wallet, ListChecks } from "lucide-react";
+import { Activity, BarChart3, Bell, Bot, BriefcaseBusiness, CandlestickChart, Database, FlaskConical, Gauge, Landmark, LayoutDashboard, LineChart, Newspaper, Settings, ShieldAlert, Shapes, Workflow, Wallet, ListChecks, Radar } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DictKey } from "@/i18n";
 
@@ -14,6 +14,7 @@ export const NAV: NavItem[] = [
   { key: "strategies", path: "/strategies", icon: <Shapes size={s} />, group: "groupResearch" },
   { key: "builder", path: "/builder", icon: <Workflow size={s} />, group: "groupResearch" },
   { key: "backtest", path: "/backtest", icon: <FlaskConical size={s} />, group: "groupResearch" },
+  { key: "forward", path: "/forward", icon: <Radar size={s} />, group: "groupResearch" },
   { key: "data", path: "/data", icon: <Database size={s} />, group: "groupResearch" },
   { key: "ai", path: "/ai", icon: <Bot size={s} />, group: "groupResearch" },
   { key: "news", path: "/news", icon: <Newspaper size={s} />, group: "groupResearch" },

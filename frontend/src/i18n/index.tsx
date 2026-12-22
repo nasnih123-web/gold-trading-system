@@ -14,6 +14,7 @@ const dict = {
   strategies: { en: "Strategies", fa: "استراتژی‌ها" },
   builder: { en: "Strategy Builder", fa: "سازنده استراتژی" },
   backtest: { en: "Backtest Lab", fa: "آزمایشگاه بک‌تست" },
+  forward: { en: "Forward Testing", fa: "آزمون فوروارد" },
   data: { en: "Historical Data", fa: "داده‌های تاریخی" },
   ai: { en: "AI Intelligence", fa: "مرکز هوش مصنوعی" },
   accounts: { en: "Accounts & Portfolio", fa: "حساب‌ها و پرتفوی" },
