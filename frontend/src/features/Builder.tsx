@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { highlightCode } from "./builder/highlight";
 import RulesForm from "./RulesForm";
 import FlowCanvas from "./builder/FlowCanvas";
 import { CheckCircle2, ShieldAlert, Sparkles, XCircle } from "lucide-react";
@@ -13,7 +14,6 @@ const SAMPLES: Record<string, string> = {
   mql5: `#property strict\ninput double Lots = 0.01;\nint OnInit() { return(INIT_SUCCEEDED); }\nvoid OnTick() {\n   double fast = iMA(_Symbol, PERIOD_H1, 50, 0, MODE_EMA, PRICE_CLOSE);\n   // trade logic...\n}`,
   dsl: `strategy "London Breakout" v3\ninstrument XAUUSD timeframe M15\nentry long when close > session_high("asia") and trend("H4") == up\nstop_loss swing_low(5)\ntake_profit r_multiple(2)\nrisk per_trade from policy`,
 };
-const KW = /\b(strategy|input|if|else|void|int|double|return|entry|when|and|or|stop_loss|take_profit|risk|instrument|timeframe|true|false)\b/g;
 
 function validate(lang: string, src: string): { ok: boolean; msgs: string[] } {
   const msgs: string[] = [];
@@ -65,7 +65,7 @@ function CodeEditor() {
     try { await apiPost("/strategies", { name, definition: conv.definition, source_type: "PINE", source_code: src }); toast({ kind: "success", title: L("Saved as a DRAFT strategy (PINE)", "به‌عنوان استراتژی پیش‌نویس (PINE) ذخیره شد"), body: L("Review the default stop loss before backtesting.", "پیش از بک‌تست حد ضرر پیش‌فرض را بازبینی کنید.") }); }
     catch (e) { toast({ kind: "warn", title: L("Not saved", "ذخیره نشد"), body: (e as Error).message }); }
   };
-  const html = src.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/(\/\/.*)$/gm, '<span style="color:var(--text-3)">$1</span>').replace(/("[^"]*")/g, '<span style="color:var(--teal)">$1</span>').replace(KW, '<span style="color:var(--gold)">$1</span>').replace(/\b(\d+(\.\d+)?)\b/g, '<span style="color:var(--warn)">$1</span>');
+  const html = highlightCode(src); // escapes every character; only fixed <span> markup is emitted (XSS-safe)
   const diff = useMemo(() => { const a = prev.split("\n"), b = src.split("\n"); return b.map((l, i) => ({ l, changed: a[i] !== l })); }, [prev, src]);
   return (
     <div className="grid gap-3 lg:grid-cols-[1fr_300px]">
