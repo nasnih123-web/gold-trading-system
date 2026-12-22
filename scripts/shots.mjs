@@ -15,7 +15,7 @@ const REQUIRE_BACKEND = process.argv.includes("--require-backend");
 fs.mkdirSync(OUT, { recursive: true });
 
 const routes = [
-  ["dashboard", "/"], ["markets", "/markets"], ["chart", "/chart"], ["desk", "/desk"], ["paper", "/paper"],
+  ["dashboard", "/"], ["markets", "/markets"], ["chart", "/chart"], ["desk", "/desk"], ["trades", "/trades"], ["analytics", "/analytics"], ["news", "/news"],
   ["strategies", "/strategies"], ["builder", "/builder"], ["backtest", "/backtest"], ["data", "/data"],
   ["ai", "/ai"], ["accounts", "/accounts"], ["risk", "/risk"], ["health", "/health"], ["settings", "/settings"],
 ];
