@@ -72,8 +72,25 @@ def upgrade() -> None:
                    "BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only (DELETE refused)'); END")
 
 
+DUPLICATE_KEYS_SQL = (
+    "SELECT idempotency_key, COUNT(*) AS n FROM orders GROUP BY idempotency_key HAVING COUNT(*) > 1 ORDER BY idempotency_key"
+)
+
+
 def downgrade() -> None:
     bind = op.get_bind()
+    # Review N4: the downgrade restores a GLOBAL unique key on orders.idempotency_key. Since 0012 two users may use the
+    # same key (KNOWN_ISSUES #43), so re-creating it would fail half-way. Refuse up front, before anything is changed,
+    # and say how to resolve it. Order rows are never rewritten or deleted by a migration.
+    dups = bind.execute(sa.text(DUPLICATE_KEYS_SQL)).fetchall()
+    if dups:
+        sample = ", ".join(f"{r[0]!r} x{r[1]}" for r in dups[:5])
+        raise RuntimeError(
+            f"Cannot downgrade 0012_cloud_security: {len(dups)} idempotency key(s) are used by more than one order "
+            f"({sample}{', ...' if len(dups) > 5 else ''}). Before 0012 the key was unique across all users. Resolve "
+            "the duplicates first (e.g. restore a pre-upgrade backup, or give the later orders a new unique key after "
+            "reviewing them), then run the downgrade again. Nothing was changed by this attempt of 0012."
+        )
     if bind.dialect.name == 'postgresql':
         op.execute("DROP TRIGGER IF EXISTS audit_logs_append_only ON audit_logs")
         op.execute("DROP FUNCTION IF EXISTS gts_audit_logs_append_only()")

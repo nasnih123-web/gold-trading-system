@@ -108,6 +108,15 @@ def _run(url: str) -> None:
     with eng.begin() as c:
         _insert(c, md2, "audit_logs", id=uuid.uuid4(), category="SECURITY", action="after-0012", occurred_at=datetime.now(UTC))
         assert c.execute(text("SELECT count(*) FROM audit_logs")).scalar() == 2
+    # Review N4: with a per-user duplicate key the downgrade refuses up front with a clear message and keeps every row
+    with pytest.raises(RuntimeError, match="Cannot downgrade 0012_cloud_security: 1 idempotency key"):
+        command.downgrade(cfg, "0011_live_readiness")
+    with eng.begin() as c:
+        assert c.execute(text("SELECT count(*) FROM orders")).scalar() == 2
+        ver = c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert ver in ("0012_cloud_security", "0013_user_secrets")  # SQLite has no transactional DDL: 0013 may be down
+        uqs = {u["name"] for u in sa.inspect(c).get_unique_constraints("orders")}
+        assert "uq_orders_user_idempotency_key" in uqs and "uq_orders_idempotency_key" not in uqs  # 0012 left intact
     with eng.begin() as c:  # downgrade needs the per-user duplicate gone (it restores the global unique key)
         c.execute(text("DELETE FROM orders WHERE account_id = :a"), {"a": a2 if eng.dialect.name == "postgresql" else a2.hex})
     command.downgrade(cfg, "0011_live_readiness")
