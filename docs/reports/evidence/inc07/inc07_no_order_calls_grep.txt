@@ -1,0 +1,7 @@
+# grep of backend/app for MetaTrader5 order functions (expected: no matches)
+$ grep -rnE 'order_send|order_check|order_calc|positions_modify|symbol_select' backend/app --include=*.py
+(no matches)
+
+# MetaTrader5 functions referenced by backend/app/modules/connectors/mt5.py READ_FUNCTIONS
+39:READ_FUNCTIONS = ("initialize", "shutdown", "last_error", "version", "terminal_info", "account_info", "symbol_info",
+40-                  "positions_get", "orders_get")

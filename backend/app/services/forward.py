@@ -328,7 +328,7 @@ def _equity_before(db: Session, run: ForwardRun) -> Decimal:
 def _finalize(db: Session, user: User, run: ForwardRun, tr: ForwardTrade, pos: Position, exit_spread: Decimal | None,
               exit_slippage: Decimal | None, exit_time: datetime, exit_decision: ForwardDecision | None) -> None:
     """Record the result of a closed paper position. Swap: (exit date - entry date) UTC nights x the spec's swap rate
-    (rollover at 00:00 UTC is an assumption - owner decision, KNOWN_ISSUES #23), booked as a SWAP ledger entry."""
+    (rollover at 00:00 UTC is an assumption - owner decision, KNOWN_ISSUES #41), booked as a SWAP ledger entry."""
     acc = db.get(TradingAccount, run.account_id)
     assert acc is not None
     sm = T._money(db, user, T.spec_for(db, user, run.symbol, acc), acc)
