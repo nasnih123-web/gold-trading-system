@@ -1,15 +1,17 @@
 """Parse user-supplied OHLC history (e.g. exported from MetaTrader 5) into candles.
 
 Accepted: comma, semicolon or tab separated; a header row naming date/time/open/high/low/close
-(MT5 style <DATE> <TIME> also accepted) or a single datetime column. Timestamps are treated as UTC
-unless they carry an offset - the caller must know the broker's server time zone.
+(MT5 style <DATE> <TIME> also accepted) or a single datetime column. Timestamps without an offset are read in
+`source_tz` (an IANA zone such as "Europe/Athens" for many MT5 servers, or "UTC", the default) and converted to UTC;
+DST is applied by the zone rules. Timestamps that carry an offset keep it.
 """
 
 from __future__ import annotations
 
 import csv
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.modules.backtesting.engine import Candle
 
@@ -30,22 +32,36 @@ class CsvError(ValueError):
     pass
 
 
-def _parse_dt(s: str) -> datetime:
+def zone(name: str) -> tzinfo:
+    if name.upper() == "UTC":
+        return UTC
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise CsvError(f"unknown time zone '{name}'") from exc
+
+
+def _parse_dt(s: str, tz: tzinfo = UTC) -> datetime:
     s = s.strip()
+    dt: datetime | None = None
     try:
         dt = datetime.fromisoformat(s)
-        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
     except ValueError:
-        pass
-    for f in _FORMATS:
-        try:
-            return datetime.strptime(s, f).replace(tzinfo=UTC)
-        except ValueError:
-            continue
-    raise CsvError(f"unrecognised timestamp '{s}'")
+        for f in _FORMATS:
+            try:
+                dt = datetime.strptime(s, f)
+                break
+            except ValueError:
+                continue
+    if dt is None:
+        raise CsvError(f"unrecognised timestamp '{s}'")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=tz)
+    return dt.astimezone(UTC)
 
 
-def parse_csv(text: str, max_rows: int = 200_000) -> list[Candle]:
+def parse_csv(text: str, max_rows: int = 200_000, source_tz: str = "UTC") -> list[Candle]:
+    tz = zone(source_tz)
     sample = text[:4096]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
@@ -80,7 +96,7 @@ def parse_csv(text: str, max_rows: int = 200_000) -> list[Candle]:
             raise CsvError(f"line {line_no}: {exc}") from exc
         if not (lo <= min(o, c) and h >= max(o, c)):
             raise CsvError(f"line {line_no}: inconsistent OHLC (low/high do not bound open/close)")
-        out.append(Candle(_parse_dt(ts), o, h, lo, c))
+        out.append(Candle(_parse_dt(ts, tz), o, h, lo, c))
         if len(out) > max_rows:
             raise CsvError(f"more than {max_rows} rows")
     out.sort(key=lambda k: k.t)

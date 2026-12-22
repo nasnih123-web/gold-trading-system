@@ -36,6 +36,7 @@ class ImportIn(BaseModel):
     source_label: str = Field(min_length=3, max_length=500)
     filename: str | None = Field(default=None, max_length=255)
     csv: str = Field(min_length=1, max_length=30_000_000)
+    source_timezone: str = Field(default="UTC", max_length=40)  # IANA zone of naive timestamps (broker server time)
 
 
 class DemoIn(BaseModel):
@@ -59,6 +60,8 @@ def out(d: MarketDataset) -> dict:
         "first_bar": d.first_bar.isoformat(),
         "last_bar": d.last_bar.isoformat(),
         "timezone": d.timezone,
+        "source_timezone": d.timezone,
+        "verification": d.verification,
         "validation": d.validation,
         "created_at": d.created_at.isoformat(),
     }
@@ -74,6 +77,7 @@ def _store(
     candles: list[Candle],
     filename: str | None,
     file_sha: str | None,
+    source_tz: str = "UTC",
 ) -> tuple[MarketDataset, bool]:
     if symbol not in SYMBOLS:
         raise HTTPException(404, "unknown symbol")
@@ -104,8 +108,9 @@ def _store(
         bar_count=len(candles),
         first_bar=candles[0].t,
         last_bar=candles[-1].t,
-        timezone="UTC",
+        timezone=source_tz,
         validation=validate(candles, tf),
+        verification="USER_DECLARED" if data_class == "REAL" else "NOT_APPLICABLE",
     )
     db.add(ds)
     db.flush()
@@ -141,7 +146,7 @@ def _store(
 def import_csv(body: ImportIn, db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
     try:
-        candles = parse_csv(body.csv)
+        candles = parse_csv(body.csv, source_tz=body.source_timezone)
     except CsvError as exc:
         raise HTTPException(422, f"CSV: {exc}") from exc
     ds, dup = _store(
@@ -154,6 +159,7 @@ def import_csv(body: ImportIn, db: Session = Depends(get_session)) -> dict:
         candles,
         body.filename,
         hashlib.sha256(body.csv.encode()).hexdigest(),
+        body.source_timezone,
     )
     return {**out(ds), "duplicate": dup}
 

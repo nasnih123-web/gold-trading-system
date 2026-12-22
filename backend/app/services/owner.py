@@ -1,4 +1,4 @@
-"""Local Mode has exactly one owner account. Cloud Mode (later) replaces this with real authentication."""
+"""Who a request acts for. Token mode: the single local owner. Users mode: the signed-in local user."""
 
 from __future__ import annotations
 
@@ -11,6 +11,14 @@ LOCAL_OWNER_EMAIL = "owner@local.gts"
 
 
 def get_or_create_owner(db: Session) -> User:
+    """The user this request acts for: the signed-in user (users mode) or the local owner (token mode)."""
+    from app.core.security import current_user_id
+
+    uid = current_user_id.get()
+    if uid is not None:
+        u = db.get(User, uid)
+        if u is not None:
+            return u
     user = db.scalar(select(User).where(User.email == LOCAL_OWNER_EMAIL))
     if user is None:
         user = User(email=LOCAL_OWNER_EMAIL, display_name="Owner", locale="fa")

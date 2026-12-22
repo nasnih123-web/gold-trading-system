@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.database.base import utcnow
 from app.database.session import get_session
 from app.models import AuditLog, Strategy, StrategyVersion
 from app.modules.strategies.rules import TEMPLATES, StrategyDefinition
@@ -28,6 +29,10 @@ class VersionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     definition: StrategyDefinition
     source_code: str | None = Field(default=None, max_length=200_000)
+    # Where THIS version came from (KNOWN_ISSUES #18). If omitted: the previous version's type, except TEMPLATE,
+    # which becomes DSL - an edited template is no longer the template.
+    source_type: Literal["VISUAL", "DSL", "PINE", "MQL5", "NATURAL_LANGUAGE", "AI"] | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 def _latest(db: Session, sid: UUID) -> StrategyVersion | None:
@@ -113,6 +118,19 @@ def validate(body: dict) -> dict:
         return {"valid": False, "errors": [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]}
 
 
+class PineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=200_000)
+
+
+@router.post("/convert/pine")
+def convert_pine(body: PineIn) -> dict:
+    """Partial Pine v5 -> rule DSL conversion. Static analysis only: the script is never executed."""
+    from app.modules.strategy_builder.pine import convert_pine as conv
+
+    return conv(body.source)
+
+
 @router.post("", status_code=201)
 def create(body: StrategyIn, db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
@@ -164,19 +182,43 @@ def get_one(sid: UUID, db: Session = Depends(get_session)) -> dict:
     }
 
 
+@router.get("/{sid}/versions/{version}")
+def get_version(sid: UUID, version: int, db: Session = Depends(get_session)) -> dict:
+    _get(db, sid)
+    v = db.scalar(select(StrategyVersion).where(StrategyVersion.strategy_id == sid, StrategyVersion.version == version))
+    if v is None:
+        raise HTTPException(404, "version not found")
+    return {"id": str(v.id), "version": v.version, "source_type": v.source_type, "created_at": v.created_at.isoformat(),
+            "definition": v.definition, "source_code": v.source_code, "validation_status": v.validation_status,
+            "execution_mode": v.execution_mode}
+
+
+@router.get("/{sid}/history")
+def history(sid: UUID, db: Session = Depends(get_session)) -> list[dict]:
+    """Audit trail of the strategy (create, versions, archive) - real records, newest first."""
+    from app.models import AuditLog as A
+
+    _get(db, sid)
+    rows = db.scalars(select(A).where(A.entity_type == "strategy", A.entity_id == str(sid)).order_by(A.occurred_at.desc()))
+    return [{"at": r.occurred_at.isoformat(), "action": r.action, "after": r.after} for r in rows]
+
+
 @router.post("/{sid}/versions", status_code=201)
 def new_version(sid: UUID, body: VersionIn, db: Session = Depends(get_session)) -> dict:
     s = _get(db, sid)
     last = _latest(db, sid)
+    inherited = last.source_type if last else "DSL"
+    source_type = body.source_type or ("DSL" if inherited == "TEMPLATE" else inherited)
     v = StrategyVersion(
         strategy_id=sid,
         version=(last.version if last else 0) + 1,
-        source_type=last.source_type if last else "DSL",
+        source_type=source_type,
         source_code=body.source_code,
         definition=body.definition.model_dump(mode="json"),
         validation_status="VALID",
     )
     db.add(v)
+    s.updated_at = utcnow()  # a new version is a change to the strategy: list order follows it
     db.add(
         AuditLog(
             user_id=s.user_id,
@@ -184,7 +226,7 @@ def new_version(sid: UUID, body: VersionIn, db: Session = Depends(get_session)) 
             action="strategy.version",
             entity_type="strategy",
             entity_id=str(sid),
-            after={"version": v.version},
+            after={"version": v.version, "source_type": source_type, "note": body.note},
         )
     )
     db.commit()

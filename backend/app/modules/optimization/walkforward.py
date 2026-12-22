@@ -170,6 +170,14 @@ def walk_forward(
             }
         )
     combined = stats(oos_trades)
+    # Chained out-of-sample equity (KNOWN_ISSUES #15): the unseen test-fold trades in time order applied to one account.
+    # Folds were still sized from initial capital; this curve shows the combined unseen P&L path, not a re-sized run.
+    chained, e = [], cfg.initial_capital
+    chained.append({"t": candles[train_ratio * seg].t.isoformat(), "equity": str(e)})
+    for t in sorted(oos_trades, key=lambda x: x.exit_time):
+        e += t.pnl
+        chained.append({"t": t.exit_time.isoformat(), "equity": str(e)})
+    chained_mdd = M.max_drawdown([max(D(x["equity"]), D(0)) for x in chained])
     efficiency = None
     if is_scores and oos_scores and objective != "net_profit":
         mean_is = sum(is_scores) / len(is_scores)
@@ -182,5 +190,8 @@ def walk_forward(
         "oos_combined": combined,
         "efficiency": efficiency,
         "params_stable_across_folds": stable,
+        "oos_equity_curve": chained,
+        "oos_final_equity": str(e),
+        "oos_max_drawdown": float(chained_mdd) if chained_mdd is not None else None,
         "note": "Each test window is unseen by the optimisation that chose its parameters.",
     }

@@ -7,18 +7,19 @@ def test_protected_requires_token(client):
     assert client.get("/api/v1/market/quotes", headers={"X-GTS-Token": "wrong"}).status_code == 401
 
 
-def test_system_health(client, auth):
-    r = client.get("/api/v1/health/system", headers=auth)
+def test_system_health(db_client, auth):
+    r = db_client.get("/api/v1/health/system", headers=auth)
     assert r.status_code == 200
     body = r.json()
-    assert body["phase"] == 0
+    assert body["phase"] == 4
+    assert any(x.startswith("LIVE_ADAPTER_NOT_INCLUDED") for x in body["trading"]["reasons"])
     assert body["trading"]["locked"] is True
     names = {c["name"] for c in body["components"]}
     assert {"backend", "database", "mt5_connector", "market_data", "ai_provider"} <= names
 
 
-def test_quotes_are_tagged_demo(client, auth):
-    qs = client.get("/api/v1/market/quotes", headers=auth).json()
+def test_quotes_are_tagged_demo(db_client, auth):
+    qs = db_client.get("/api/v1/market/quotes", headers=auth).json()
     assert len(qs) == 8
     assert all(q["data_quality"] == "DEMO" and q["is_demo"] for q in qs)
 
@@ -43,10 +44,13 @@ def test_orders_are_locked(client, auth):
     assert r.json()["error"] == "TRADING_LOCKED"
 
 
-def test_emergency_has_no_effect(client, auth):
-    for a in ("stop-new-trades", "cancel-pending", "close-all"):
-        r = client.post(f"/api/v1/trading/emergency/{a}", headers=auth)
-        assert r.status_code == 423 and r.json()["effect"] == "none"
+def test_emergency_acts_on_paper_only(db_client, auth):
+    """The old demo-only emergency route is gone; the real one acts on paper state and states it has no live effect."""
+    assert db_client.post("/api/v1/trading/emergency/close-all", headers=auth).status_code in (404, 405)
+    for a in ("stop-new-trades", "cancel-pending", "close-all", "resume"):
+        r = db_client.post(f"/api/v1/execution/emergency/{a}", headers=auth)
+        assert r.status_code == 200, r.text
+        assert r.json()["live_effect"].startswith("none")
 
 
 def test_risk_not_prefilled(client, auth):

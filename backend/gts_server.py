@@ -92,10 +92,43 @@ def start_parent_watchdog() -> None:
     threading.Thread(target=watch, name="parent-watchdog", daemon=True).start()
 
 
+def _arg(name: str) -> str | None:
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        return sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
+    return None
+
+
 def main() -> int:
+    """Flags: --migrate-only | --set-owner-password (reads GTS_OWNER_PASSWORD or stdin) |
+    --web <frontend/dist>: web panel mode (local users login, serves the UI from the API process)."""
+    web_dist = _arg("--web")
+    if web_dist is not None:
+        os.environ["GTS_AUTH_MODE"] = "users"
+        os.environ["GTS_SERVE_UI"] = "true"
+        os.environ["GTS_UI_DIST"] = web_dist or str(Path(__file__).resolve().parents[1] / "frontend" / "dist")
+        if not os.environ.get("GTS_LOCAL_API_TOKEN"):
+            import secrets
+
+            os.environ["GTS_LOCAL_API_TOKEN"] = secrets.token_hex(32)  # admin token stays on this machine (not printed)
     prepare_environment()
     if "--migrate-only" in sys.argv:
         migrate()
+        return 0
+    if "--set-owner-password" in sys.argv:
+        migrate()
+        pw = os.environ.get("GTS_OWNER_PASSWORD") or sys.stdin.readline().strip()
+        if len(pw) < 10:
+            print("password must be at least 10 characters", file=sys.stderr)  # noqa: T201
+            return 2
+        from sqlalchemy.orm import sessionmaker
+
+        from app.api.routes.auth import set_owner_password
+        from app.database.session import get_engine
+
+        with sessionmaker(bind=get_engine())() as db:
+            u = set_owner_password(db, pw)
+            print(f"owner password set for {u.email}")  # noqa: T201
         return 0
     start_parent_watchdog()
     migrate()

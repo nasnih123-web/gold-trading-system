@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.routes.datasets import get_owned, load_candles
 from app.api.routes.instruments import to_spec
 from app.database.session import get_session
-from app.models import AuditLog, BacktestRun, ContractSpec, StrategyVersion
+from app.models import AuditLog, BacktestRun, ContractSpec, StrategyVersion, WalkForwardRun
 from app.modules.backtesting.csv_import import CsvError, parse_csv
 from app.modules.backtesting.engine import ENGINE_VERSION, BacktestConfig, Candle, run_backtest, summarize
 from app.modules.instruments.contract import REQUIRED_FOR_SIZING
@@ -318,6 +318,7 @@ def run(body: BacktestIn, db: Session = Depends(get_session)) -> dict:
 
 class WalkForwardIn(BacktestIn):
     grid: dict[str, list[float | int]] = Field(min_length=1)
+    save_run: bool = True
     objective: Literal["profit_factor", "expectancy", "net_profit"] = "profit_factor"
     min_trades: Annotated[int, Field(ge=1, le=1000)] = 10
     folds: Annotated[int, Field(ge=2, le=10)] = 4
@@ -351,7 +352,7 @@ def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) ->
         warnings.append("Walk-forward efficiency below 0.5: optimised parameters do not hold up on unseen data.")
     if not out["params_stable_across_folds"]:
         warnings.append("Best parameters change from fold to fold: the edge is not stable.")
-    return {
+    result = {
         "data_source": body.data_source,
         "data_class": data.data_class,
         "dataset_id": str(data.dataset_id) if data.dataset_id else None,
@@ -360,6 +361,64 @@ def walk_forward_run(body: WalkForwardIn, db: Session = Depends(get_session)) ->
         **out,
         "warnings": warnings,
     }
+    cfg_doc = {"request": body.model_dump(mode="json", exclude={"csv", "save", "definition", "save_run"}),
+               "engine_config": cfg_to_json(_config(body, db)[0]), "definition": defn.model_dump(mode="json")}
+    res_sha = canonical_sha256({k: out[k] for k in ("folds", "oos_combined", "efficiency", "oos_equity_curve")})
+    result["reproducibility"] = {"engine_version": ENGINE_VERSION, "data_sha256": data.sha256,
+                                 "config_sha256": canonical_sha256(cfg_doc), "result_sha256": res_sha,
+                                 "reproducible_from_storage": data.data_class in ("DEMO", "FIXTURE", "REAL")}
+    result["id"] = None
+    if body.save_run and data.data_class in ("DEMO", "FIXTURE", "REAL"):
+        owner = get_or_create_owner(db)
+        row = WalkForwardRun(user_id=owner.id, strategy_version_id=body.strategy_version_id, symbol=body.symbol,
+                             timeframe=body.timeframe, dataset_id=data.dataset_id, data_class=data.data_class,
+                             engine_version=ENGINE_VERSION, data_sha256=data.sha256,
+                             config_sha256=result["reproducibility"]["config_sha256"],
+                             result_sha256=res_sha, config=cfg_doc,
+                             result={k: result[k] for k in ("folds", "oos_combined", "efficiency", "params_stable_across_folds",
+                                                            "oos_final_equity", "oos_max_drawdown", "warnings")})
+        db.add(row)
+        db.commit()
+        result["id"] = str(row.id)
+    return result
+
+
+@router.get("/walk-forward/runs")
+def walk_forward_runs(db: Session = Depends(get_session), limit: int = 20) -> list[dict]:
+    owner = get_or_create_owner(db)
+    rows = db.scalars(select(WalkForwardRun).where(WalkForwardRun.user_id == owner.id).order_by(WalkForwardRun.created_at.desc())
+                      .limit(min(limit, 100)))
+    return [{"id": str(r.id), "created_at": r.created_at.isoformat(), "symbol": r.symbol, "timeframe": r.timeframe,
+             "data_class": r.data_class, "engine_version": r.engine_version, "result_sha256": r.result_sha256,
+             "efficiency": r.result.get("efficiency"), "oos_combined": r.result.get("oos_combined")} for r in rows]
+
+
+@router.post("/walk-forward/runs/{run_id}/reproduce")
+def walk_forward_reproduce(run_id: UUID, db: Session = Depends(get_session)) -> dict:
+    owner = get_or_create_owner(db)
+    r = db.get(WalkForwardRun, run_id)
+    if r is None or r.user_id != owner.id:
+        raise HTTPException(404, "walk-forward run not found")
+    req = r.config["request"]
+    if r.dataset_id:
+        candles = load_candles(db, get_owned(db, r.dataset_id))
+    elif r.data_class == "DEMO":
+        candles = _demo_candles(req["symbol"], req["timeframe"], req["bars"])
+    else:
+        raise HTTPException(409, "NOT_REPRODUCIBLE")
+    try:
+        out = walk_forward(r.config["definition"], candles, cfg_from_json(r.config["engine_config"]),
+                           {k: list(v) for k, v in req["grid"].items()}, req["objective"], req["min_trades"],
+                           folds=req["folds"], train_ratio=req["train_ratio"])
+    except OptimizationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    res_sha = canonical_sha256({k: out[k] for k in ("folds", "oos_combined", "efficiency", "oos_equity_curve")})
+    data_sha = candles_sha256(candles)
+    same_engine = r.engine_version == ENGINE_VERSION
+    return {"run_id": str(run_id), "data_match": data_sha == r.data_sha256, "result_match": res_sha == r.result_sha256,
+            "same_engine_version": same_engine,
+            "reproducible": same_engine and data_sha == r.data_sha256 and res_sha == r.result_sha256,
+            "result_sha256": {"then": r.result_sha256, "now": res_sha}}
 
 
 @router.get("")

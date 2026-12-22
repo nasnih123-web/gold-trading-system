@@ -19,8 +19,13 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8765
     local_api_token: str = ""
+    auth_mode: Literal["token", "users"] = "token"  # users = local multi-user login (web panel mode)
+    serve_ui: bool = False  # serve the built web panel (frontend/dist) from the API process
+    ui_dist: str = ""  # path to frontend/dist when serve_ui is true
+    data_dir: str = ""
     database_url: str = "postgresql+psycopg://gts:gts_dev_password@127.0.0.1:5432/gts"
-    # Informational only in Phase 0: no order-routing code path exists.
+    # Environment-level live trading switch. Must stay false: this build has no live order adapter. Live trading
+    # additionally needs the owner's explicit in-app enabling, confirmed risk limits and a configured broker.
     trading_enabled: bool = False
     cors_origins: list[str] = [
         "http://localhost:5173",
@@ -41,9 +46,9 @@ class Settings(BaseSettings):
 
     @field_validator("trading_enabled")
     @classmethod
-    def _phase0_lock(cls, v: bool) -> bool:
+    def _live_lock(cls, v: bool) -> bool:
         if v:
-            raise ValueError("Phase 0: trading cannot be enabled. No execution path exists.")
+            raise ValueError("Live trading cannot be enabled by environment: this build contains no live order adapter.")
         return v
 
 
