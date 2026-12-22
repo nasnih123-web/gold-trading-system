@@ -27,6 +27,12 @@ from tests.test_inc01_risk_engine import (  # noqa: F401
     test_stale_or_invalid_quote_gives_no_equity_and_no_order,
     test_volume_above_max_or_below_min_is_refused_never_adjusted,
 )
+from tests.test_inc02_market_data import (  # noqa: F401
+    feed,
+    test_api_poll_stores_ticks_quotes_become_real_then_stale_then_manual,
+    test_api_series_from_ticks_and_health_survives_restart,
+    test_chunked_upload_api_equals_single_import_and_dedupes,
+)
 from tests.test_phase1_api import test_strategies_seed_crud_and_versions  # noqa: F401
 from tests.test_v1_paper_execution import (  # noqa: F401
     test_emergency_stop_cancel_close,
