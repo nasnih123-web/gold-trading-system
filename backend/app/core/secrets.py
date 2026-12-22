@@ -1,7 +1,9 @@
 """Secret storage. Secrets (API keys, bot tokens, broker passwords) live in the OS keychain
 (Windows Credential Manager via `keyring`), never in the database, never in logs, never in Git.
 
-Lookup order for reading: OS keychain, then an environment variable GTS_<NAME> (for servers / CI).
+Lookup order for reading: OS keychain, then (LOCAL MODE ONLY) an environment variable GTS_<NAME>. In cloud mode the
+environment fallback is disabled (Increment 9): one server-wide variable would otherwise hand the same API key to
+every tenant. Cloud secrets must be stored per user.
 The API only ever reports whether a secret is configured - it never returns a value.
 GTS_SECRET_BACKEND=memory selects a process-local store (tests).
 """
@@ -45,7 +47,17 @@ def get_secret(name: str, user_key: str = "owner") -> str | None:
             val = keyring.get_password(SERVICE, _key(user_key, name))
         except Exception:  # noqa: BLE001 - no keychain backend: fall through to env
             val = None
-    return val or os.environ.get(f"GTS_{name.upper()}") or None
+    if val:
+        return val
+    if _env_fallback_allowed():
+        return os.environ.get(f"GTS_{name.upper()}") or None
+    return None
+
+
+def _env_fallback_allowed() -> bool:
+    from app.core.config import get_settings
+
+    return get_settings().deployment_mode == "local"
 
 
 def stored_in_keychain(name: str, user_key: str = "owner") -> bool:

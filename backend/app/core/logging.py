@@ -6,7 +6,9 @@ import logging
 import re
 
 _SECRET_PATTERNS = [
-    re.compile(r"(?i)(token|api[_-]?key|password|secret)(\"?\s*[:=]\s*\"?)([^\s\",]+)"),
+    re.compile(r"(?i)(bearer)(\s+)([A-Za-z0-9._~+/=-]{8,})"),
+    re.compile(r"(?i)(token|api[_-]?key|password|passwd|secret|totp|otp_code|authorization|x-gts-token)(\"?'?\s*[:=]\s*\"?'?)([^\s\",']+)"),
+    re.compile(r"(?i)(otpauth://\S*?secret=)()([A-Z2-7]+)"),
 ]
 
 

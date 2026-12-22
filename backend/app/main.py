@@ -29,6 +29,7 @@ from app.api.routes import (
     trading,
 )
 from app.core.config import get_settings
+from app.core.http import SecurityMiddleware
 from app.core.logging import configure_logging
 from app.core.security import require_local_token
 
@@ -69,7 +70,9 @@ def create_app() -> FastAPI:
     configure_logging()
     cfg = get_settings()
     app = FastAPI(
-        title="Gold Trading System API", version=__version__, docs_url="/api/docs" if cfg.env != "production" else None,
+        title="Gold Trading System API", version=__version__,
+        docs_url="/api/docs" if cfg.env != "production" and cfg.deployment_mode != "cloud" else None, redoc_url=None,
+        openapi_url="/openapi.json" if cfg.deployment_mode != "cloud" else None,
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -79,6 +82,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["X-GTS-Token", "Content-Type", "Authorization"],
     )
+    app.add_middleware(SecurityMiddleware, settings=cfg)  # outermost: headers on every response, TLS check first
     auth_dep = [Depends(require_local_token)]
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(auth.public, prefix="/api/v1")
