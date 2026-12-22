@@ -588,3 +588,18 @@ def test_live_stays_locked_with_the_new_engine(db_client) -> None:  # type: igno
     r = _order(c, live, "live-inc1-01")
     assert r.status_code == 423 and r.json()["error"] == "LIVE_LOCKED"
     assert c.get("/api/v1/trading/risk/state", headers=H).json()[0]["alias"].startswith("Paper")  # live accounts not processed
+
+
+def test_size_calculator_margin_uses_quote_currency_fx(db_client) -> None:  # type: ignore[no-untyped-def]
+    """R14: margin notional is in the instrument's quote currency (IRR for IR-GOLD18), not the tick-value currency."""
+    c = db_client
+    spec = {"account_currency": "USD", "tick_value_currency": "USD", "unit": "GRAM", "contract_size": "1", "tick_size": "1000",
+            "tick_value": "0.001", "min_volume": "1", "volume_step": "1", "max_volume": "1000", "leverage": "1"}
+    assert c.put("/api/v1/instruments/IR-GOLD18/spec", json=spec, headers=H).status_code == 200
+    body = {"equity": "1000", "entry": "61000000", "stop": "60000000", "risk_pct": "1"}
+    r = c.post("/api/v1/instruments/IR-GOLD18/position-size", json=body, headers=H).json()
+    # risk per gram = 1,000,000 * 0.001 / 1000 = 1 USD -> 10 g; margin needs IRR->USD, which is not saved
+    assert r["volume"] == "10" and r["margin_required"] is None and any("quote currency" in x for x in r["reasons"])
+    c.put("/api/v1/fx-rates", json={"base": "USD", "quote": "IRR", "rate": "1000000", "source": "owner test rate"}, headers=H)
+    r = c.post("/api/v1/instruments/IR-GOLD18/position-size", json=body, headers=H).json()
+    assert r["status"] == "OK" and r["margin_required"] == "610"  # 10 g * 61,000,000 IRR / 1,000,000

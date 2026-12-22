@@ -143,8 +143,11 @@ def floor_to_step(x: Decimal, step: Decimal) -> Decimal:
 
 
 def size_position(
-    spec: Spec, equity: Decimal, entry: Decimal, stop: Decimal, risk_pct: Decimal, include_costs: bool = True
+    spec: Spec, equity: Decimal, entry: Decimal, stop: Decimal, risk_pct: Decimal, include_costs: bool = True,
+    notional_fx: Decimal | None = None, notional_fx_known: bool = False,
 ) -> PositionSize:
+    """notional_fx converts the instrument's quote currency into the account currency for margin (Increment 1, R14).
+    When notional_fx_known is False the legacy assumption (quote currency = tick value currency) is used and stated."""
     ver = spec.verification_state
     empty: dict[str, Any] = dict(
         volume=None,
@@ -211,10 +214,17 @@ def size_position(
         return PositionSize("BELOW_MIN_VOLUME", ver, None, budget, loss, None, None, min_risk_pct, None, [], reasons,
                             unit, conv)
     margin = spec.margin(vol, entry)
-    if margin is not None and spec.cross_currency and spec.fx_rate:
-        margin = margin * spec.fx_rate  # notional is in the quote currency = tick value currency (assumption stated)
+    if notional_fx_known:
+        if margin is not None and notional_fx is None:
+            margin = None
+            reasons.append("Margin not checked: no explicit FX rate from the instrument's quote currency to the account currency.")
+        elif margin is not None and notional_fx is not None:
+            margin = margin * notional_fx
+    elif margin is not None and spec.cross_currency and spec.fx_rate:
+        margin = margin * spec.fx_rate  # legacy: notional in the quote currency = tick value currency (assumption stated)
     if margin is None:
-        reasons.append("Margin not checked: contract size and leverage/margin rate are needed.")
+        if not any(r.startswith("Margin not checked") for r in reasons):
+            reasons.append("Margin not checked: contract size and leverage/margin rate are needed.")
     elif margin > equity:
         reasons.append(f"Required margin {margin.quantize(D('0.01'))} exceeds equity {equity}.")
         return PositionSize("INSUFFICIENT_MARGIN", ver, None, budget, loss, None, None, min_risk_pct, margin, [], reasons,

@@ -306,7 +306,18 @@ class SizeIn(BaseModel):
 def position_size(symbol: str, body: SizeIn, profile: str = "default", db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
     row = _get(db, owner.id, _symbol(symbol), profile)
-    res = size_position(to_spec(row, db), body.equity, body.entry, body.stop, body.risk_pct, body.include_costs)
+    spec = to_spec(row, db)
+    q_ccy = next((i[5] for i in demo_data.INSTRUMENTS if i[0] == symbol), None)
+    acc_ccy = spec.account_currency
+    nfx: Decimal | None = None
+    known = bool(q_ccy and acc_ccy)
+    if known:
+        if q_ccy == acc_ccy:
+            nfx = Decimal(1)
+        else:
+            r = fx_rate_for(db, owner.id, q_ccy, acc_ccy)
+            nfx = Decimal(r.rate) if r else None
+    res = size_position(spec, body.equity, body.entry, body.stop, body.risk_pct, body.include_costs, nfx, known)
     return {"symbol": symbol, "profile": profile, "computed_at": datetime.now(UTC).isoformat(), **res.as_json()}
 
 
