@@ -1,0 +1,12 @@
+NOTICE:  database "gts_bk_src" does not exist, skipping
+NOTICE:  database "gts_bk_dst" does not exist, skipping
+backup written: /tmp/tmp.XEK0hXsnVP/gts-20261222T094128Z.dump (98713 bytes) sha256=009393711b77469135fc62c3c984b4c996b83b71b328a49fc08975d0a74266f9
+refusing: this REPLACES the target database contents; re-run with --yes
+checksum mismatch: /tmp/tmp.XEK0hXsnVP/gts-20261222T094128Z.dump.bad
+restore complete: schema revision 0013_user_secrets (run 'alembic upgrade head' if the application is newer)
+users: source=1 restored=1
+audit_logs: source=2 restored=2
+app_settings: source=1 restored=1
+alembic_version: source=1 restored=1
+audit_logs append-only trigger present after restore
+BACKUP/RESTORE TEST PASSED
