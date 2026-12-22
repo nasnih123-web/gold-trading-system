@@ -23,6 +23,9 @@ currency (documented assumption of the v1 spec model).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -111,7 +114,52 @@ def check_quote(q: dict[str, Any] | None, max_age_seconds: int, now: datetime | 
     return QuoteCheck("VALID", **base)  # type: ignore[arg-type]
 
 
+# Increment 6 - forward-test REPLAY. While the replay engine executes one bar of a stored dataset it sets this context
+# for exactly one sandboxed replay account and one symbol: the quote is the dataset bar's open +/- the run's spread,
+# labelled data_quality "REPLAY", and its clock is the replay clock. Every other gate (spec, volume, margin, risk per
+# trade, aggregate risk, drawdown, idempotency) runs unchanged. trading.place_order refuses an order when the context
+# names a different account, and refuses any order on a replay account outside the context.
+REPLAY_BROKER = "REPLAY"
+
+
+@dataclass(frozen=True)
+class ReplayQuote:
+    account_id: Any
+    symbol: str
+    bid: Decimal
+    ask: Decimal
+    at: datetime
+
+
+_replay: ContextVar[ReplayQuote | None] = ContextVar("gts_replay_quote", default=None)
+
+
+def replay_context() -> ReplayQuote | None:
+    return _replay.get()
+
+
+def clock_now() -> datetime:
+    """Wall clock, or the replay clock inside a replay context (drawdown day/week keys follow the replay)."""
+    rq = _replay.get()
+    return rq.at if rq is not None else datetime.now(UTC)
+
+
+@contextmanager
+def replay_quote(rq: ReplayQuote) -> Iterator[None]:
+    token = _replay.set(rq)
+    try:
+        yield
+    finally:
+        _replay.reset(token)
+
+
 def current_quote(db: Session, user: User, symbol: str, cfg: RiskConfiguration | None, now: datetime | None = None) -> QuoteCheck:
+    rq = _replay.get()
+    if rq is not None:
+        if symbol != rq.symbol:
+            return QuoteCheck("MISSING", reason=f"replay context has no quote for {symbol}")
+        return check_quote({"bid": str(rq.bid), "ask": str(rq.ask), "event_timestamp": rq.at.isoformat(),
+                            "data_quality": "REPLAY"}, quote_max_age(cfg), rq.at)
     return check_quote(quote(db, user, symbol), quote_max_age(cfg), now)
 
 
@@ -308,7 +356,7 @@ def position_unrealized(db: Session, user: User, p: Position, acc: TradingAccoun
 
 def equity_snapshot(db: Session, user: User, acc: TradingAccount, cfg: RiskConfiguration | None = None,
                     now: datetime | None = None) -> EquitySnapshot:
-    now = now or datetime.now(UTC)
+    now = now or clock_now()
     bal = _sum(db, acc)
     problems: list[str] = []
     upnl = D(0)
@@ -381,7 +429,7 @@ def update_drawdown(db: Session, user: User, acc: TradingAccount, snap: EquitySn
                     now: datetime | None = None) -> AccountRiskState | None:
     """Advance the persisted state with a VALID equity reading; halt on a breach. Returns the state (None if no VALID
     equity was ever observed). An UNVERIFIED snapshot changes nothing (no equity is fabricated)."""
-    now = now or datetime.now(UTC)
+    now = now or clock_now()
     st = get_state(db, acc)
     if not snap.valid or snap.equity is None:
         return st

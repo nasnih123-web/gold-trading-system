@@ -25,7 +25,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -361,8 +361,23 @@ def _quote_or_raise(db: Session, user: User, symbol: str, cfg: RiskConfiguration
     return qc
 
 
-def place_order(db: Session, user: User, req: OrderRequest) -> dict[str, Any]:
+def _replay_guard(acc: TradingAccount) -> None:
+    """Increment 6: a replay account is driven only by the forward-test replay engine, and a replay quote context only
+    ever prices its own sandboxed account. Neither can leak into the other."""
+    rq = R.replay_context()
+    if rq is not None and rq.account_id != acc.id:
+        raise TradingError("REPLAY_CONTEXT_MISMATCH", "a replay quote can only be used for its own replay account", 409)
+    if rq is None and acc.broker == R.REPLAY_BROKER:
+        raise TradingError("REPLAY_ACCOUNT", "this paper account belongs to a forward-test replay; only the replay engine "
+                           "trades it", 409)
+
+
+def place_order(db: Session, user: User, req: OrderRequest,
+                allowed_quote_qualities: tuple[str, ...] | None = None) -> dict[str, Any]:
+    """`allowed_quote_qualities` (Increment 6) only tightens the gate: a forward test passes the provenance of the bars
+    it decided on, so a fill can never silently happen on a DEMO / other-source quote."""
     acc = get_account(db, user, req.account_id)
+    _replay_guard(acc)
     R.lock_account(db, acc)  # serialises orders/fills of this account until commit (max positions, idempotency)
     # 1) emergency
     if emergency_state(db, user).get("stop_new_trades"):
@@ -392,6 +407,9 @@ def place_order(db: Session, user: User, req: OrderRequest) -> dict[str, Any]:
     # 6) quote validity / freshness
     qc = _quote_or_raise(db, user, req.symbol, cfg)
     assert qc.bid is not None and qc.ask is not None
+    if allowed_quote_qualities is not None and qc.data_quality not in allowed_quote_qualities:
+        raise TradingError("QUOTE_SOURCE_NOT_ALLOWED", f"quote source {qc.data_quality} is not one of "
+                           f"{', '.join(allowed_quote_qualities)}", 422, {"quote": qc.as_json()})
     market_px = qc.ask if req.side == "BUY" else qc.bid
     ref = market_px if req.order_type == "MARKET" else req.price
     if ref is None:
@@ -439,12 +457,13 @@ def _replay(existing: Order, req: OrderRequest, acc: TradingAccount) -> dict[str
 def _fill(db: Session, user: User, acc: TradingAccount, o: Order, px: Decimal, data_quality: str) -> Position:
     sm = _money(db, user, spec_for(db, user, o.symbol or "", acc), acc)
     comm = sm.commission_side * o.volume
+    now = R.clock_now()  # wall clock; replay clock for a forward-test replay account
     p = Position(account_id=acc.id, mode="PAPER", symbol=o.symbol or "", side=o.side, volume=o.volume, entry_price=px,
                  stop_loss=o.stop_loss, take_profit=o.take_profit, commission=comm, status="OPEN", strategy_id=o.strategy_id,
-                 note=f"paper fill on {data_quality} quote")
+                 note=f"paper fill on {data_quality} quote", opened_at=now)
     db.add(p)
     db.flush()
-    o.status, o.executed_price, o.filled_at, o.position_id = "FILLED", px, utcnow(), p.id
+    o.status, o.executed_price, o.filled_at, o.position_id = "FILLED", px, now, p.id
     if comm:
         db.add(LedgerEntry(account_id=acc.id, entry_type="COMMISSION", amount=-comm, currency=acc.currency, data_source="PAPER",
                            verification="UNVERIFIED", reference=f"order {o.id}", position_id=p.id))
@@ -456,6 +475,7 @@ def close_position(db: Session, user: User, acc: TradingAccount, p: Position, re
                    price: Decimal | None = None, commit: bool = True) -> dict[str, Any]:
     if p.status != "OPEN":
         raise TradingError("NOT_OPEN", "position is not open", 409)
+    _replay_guard(acc)
     if price is None:
         qc = _quote_or_raise(db, user, p.symbol, R.risk_config(db, user))
         assert qc.bid is not None and qc.ask is not None
@@ -464,7 +484,7 @@ def close_position(db: Session, user: User, acc: TradingAccount, p: Position, re
     sign = 1 if p.side == "BUY" else -1
     gross = ((price - p.entry_price) * sign * p.volume * sm.vpu).quantize(D("0.01"))
     comm = sm.commission_side * p.volume
-    p.status, p.closed_at, p.close_price, p.close_reason = "CLOSED", utcnow(), price, reason
+    p.status, p.closed_at, p.close_price, p.close_reason = "CLOSED", R.clock_now(), price, reason
     p.commission += comm
     p.realized_pnl = gross - p.commission
     db.add(LedgerEntry(account_id=acc.id, entry_type="TRADE_PNL", amount=gross, currency=acc.currency, data_source="PAPER",
@@ -513,7 +533,10 @@ def process_market(db: Session, user: User) -> dict[str, int]:
     """Evaluate SL/TP of open paper positions and pending orders against VALID current quotes, one account at a time
     under the account lock. Stale/invalid quotes trigger nothing. Pending orders are re-validated before a fill."""
     filled = closed = rejected = cancelled = 0
-    accounts = list(db.scalars(select(TradingAccount).where(TradingAccount.user_id == user.id, TradingAccount.account_type == "PAPER")))
+    # Replay accounts are driven bar by bar by the forward-test replay engine, never by live quotes.
+    accounts = list(db.scalars(select(TradingAccount).where(TradingAccount.user_id == user.id, TradingAccount.account_type == "PAPER",
+                                                            or_(TradingAccount.broker.is_(None),
+                                                                TradingAccount.broker != R.REPLAY_BROKER))))
     for acc in accounts:
         R.lock_account(db, acc)
         cfg = R.risk_config(db, user)
