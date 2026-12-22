@@ -20,7 +20,7 @@ def test_system_health(db_client, auth):
 
 def test_quotes_are_tagged_demo(db_client, auth):
     qs = db_client.get("/api/v1/market/quotes", headers=auth).json()
-    assert len(qs) == 8
+    assert len(qs) == 12  # 8 + XAGUSD, DXY, IR-GOLD24, IR-GERAMI (Increment 2)
     assert all(q["data_quality"] == "DEMO" and q["is_demo"] for q in qs)
 
 

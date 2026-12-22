@@ -12,8 +12,10 @@ import os
 from typing import Literal
 
 SERVICE = "gold-trading-system"
-SecretName = Literal["openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key"]
-NAMES: tuple[str, ...] = ("openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key")
+SecretName = Literal["openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key",
+                     "twelvedata_api_key", "oanda_api_token", "navasan_api_key", "calendar_api_key"]
+NAMES: tuple[str, ...] = ("openrouter_api_key", "groq_api_key", "telegram_bot_token", "mt5_password", "iran_provider_api_key",
+                          "twelvedata_api_key", "oanda_api_token", "navasan_api_key", "calendar_api_key")
 
 _memory: dict[str, str] = {}
 

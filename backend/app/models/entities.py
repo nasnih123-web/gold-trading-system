@@ -424,3 +424,72 @@ class AccountRiskState(Base):
     resumed_at: Mapped[datetime | None]
     resume_note: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class ProviderTick(IdMixin, Base):
+    """One quote received from a market-data provider (or entered manually), stored as received.
+
+    `source_timestamp` is the provider's own time (NULL if the source gives none); `received_timestamp` is when GTS
+    got it. Both UTC. `provenance` is one of the eight mission labels; `quality` is the 0-100 score at receive time.
+    The unique key makes re-polling idempotent: the same provider price at the same source time is stored once.
+    """
+
+    __tablename__ = "provider_ticks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "provider_id", "symbol", "source_timestamp", name="uq_provider_ticks_source"),
+        Index("ix_provider_ticks_symbol_time", "user_id", "symbol", "received_timestamp"),
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    provider_id: Mapped[str] = mapped_column(String(40))
+    provider_symbol: Mapped[str] = mapped_column(String(40))
+    bid: Mapped[Decimal | None]
+    ask: Mapped[Decimal | None]
+    last: Mapped[Decimal | None]
+    volume: Mapped[Decimal | None]
+    source_timestamp: Mapped[datetime | None]
+    received_timestamp: Mapped[datetime] = mapped_column(default=utcnow)
+    provenance: Mapped[str] = mapped_column(String(20))
+    delivery: Mapped[str] = mapped_column(String(10), default="UNKNOWN")
+    quality: Mapped[int]
+    unit: Mapped[str | None] = mapped_column(String(80))
+    meta: Mapped[dict | None] = mapped_column(JSON)
+
+
+class MarketProviderState(Base):
+    """Persisted health of one provider for one user (survives restarts and is shared by workers)."""
+
+    __tablename__ = "market_provider_states"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    provider_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    health: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class DatasetUpload(IdMixin, Base):
+    """A chunked CSV upload in progress (KNOWN_ISSUES #29). Chunks are stored until `complete` streams them into
+    one immutable dataset; then the chunks are deleted and dataset_id is set."""
+
+    __tablename__ = "dataset_uploads"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    data_class: Mapped[str] = mapped_column(String(10))
+    source_label: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str | None] = mapped_column(String(255))
+    source_timezone: Mapped[str] = mapped_column(String(40), default="UTC")
+    status: Mapped[str] = mapped_column(String(12), default="OPEN")  # OPEN | COMPLETE | FAILED
+    chunks: Mapped[int] = mapped_column(default=0)
+    bytes: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    dataset_id: Mapped[UUID | None] = mapped_column(ForeignKey("market_datasets.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    completed_at: Mapped[datetime | None]
+
+
+class DatasetUploadChunk(Base):
+    __tablename__ = "dataset_upload_chunks"
+    upload_id: Mapped[UUID] = mapped_column(ForeignKey("dataset_uploads.id", ondelete="CASCADE"), primary_key=True)
+    seq: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))

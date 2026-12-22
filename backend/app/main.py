@@ -32,17 +32,21 @@ from app.core.security import require_local_token
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     cfg = get_settings()
     stop = asyncio.Event()
-    task = None
+    tasks = []
     if cfg.env != "test" and cfg.paper_process_interval_seconds > 0:
         from app.services.paper_loop import loop
 
-        task = asyncio.create_task(loop(cfg.paper_process_interval_seconds, stop))
+        tasks.append(asyncio.create_task(loop(cfg.paper_process_interval_seconds, stop)))
+    if cfg.env != "test" and cfg.market_poll_interval_seconds > 0:
+        from app.services import market_feed
+
+        tasks.append(asyncio.create_task(market_feed.loop(cfg.market_poll_interval_seconds, stop)))
     try:
         yield
     finally:
         stop.set()
-        if task is not None:
-            await task
+        for t in tasks:
+            await t
 
 
 def create_app() -> FastAPI:

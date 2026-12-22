@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Paper engine loop: SL/TP and pending orders are evaluated every N seconds in the backend (0 = off; always off
     # when env=test so tests drive process_market explicitly).
     paper_process_interval_seconds: float = 5.0
+    # Market-data poll (only providers the owner configured with a key are called) and news/calendar poll.
+    market_poll_interval_seconds: float = 60.0
+    news_poll_interval_seconds: float = 900.0
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
