@@ -6,6 +6,7 @@ from app.models.entities import (
     AppSetting,
     AuditLog,
     BacktestRun,
+    BrokerOrder,
     ChartDrawing,
     ContractSpec,
     DatasetUpload,
@@ -17,6 +18,7 @@ from app.models.entities import (
     FxRate,
     Instrument,
     LedgerEntry,
+    LiveApproval,
     MarketCandle,
     MarketDataset,
     MarketProviderState,
@@ -54,6 +56,8 @@ __all__ = [
     "AppSetting",
     "AuditLog",
     "BacktestRun",
+    "BrokerOrder",
+    "LiveApproval",
     "ContractSpec",
     "FxRate",
     "Instrument",
@@ -73,3 +77,7 @@ __all__ = [
     "UserSession",
     "WalkForwardRun",
 ]
+
+from app.modules.audit.guard import install as _install_audit_guard  # noqa: E402
+
+_install_audit_guard()

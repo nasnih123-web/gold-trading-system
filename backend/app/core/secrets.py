@@ -48,6 +48,18 @@ def get_secret(name: str, user_key: str = "owner") -> str | None:
     return val or os.environ.get(f"GTS_{name.upper()}") or None
 
 
+def stored_in_keychain(name: str, user_key: str = "owner") -> bool:
+    """True only when the secret is held by the OS keychain (not an environment variable, not the memory backend)."""
+    if name not in NAMES or _backend() != "keyring":
+        return False
+    try:
+        import keyring
+
+        return bool(keyring.get_password(SERVICE, _key(user_key, name)))
+    except Exception:  # noqa: BLE001 - no keychain backend
+        return False
+
+
 def set_secret(name: str, value: str, user_key: str = "owner") -> None:
     if name not in NAMES:
         raise KeyError(name)

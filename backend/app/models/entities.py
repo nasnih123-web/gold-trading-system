@@ -714,3 +714,62 @@ class ForwardTrade(IdMixin, Base):
     equity_before: Mapped[Decimal]
     bars_held: Mapped[int] = mapped_column(default=0)
     record_sha256: Mapped[str | None] = mapped_column(String(64))
+
+
+class BrokerOrder(IdMixin, Base):
+    """Increment 8: an order routed through a BrokerAdapter (only the in-memory SIMULATOR exists in this build).
+
+    Persisted BEFORE the adapter is called (state NEW, then SUBMITTING), so a crash or disconnect can always be
+    recovered by querying the broker for `client_order_id` - never by sending again. `history` keeps every state
+    transition with its time and cause.
+    """
+
+    __tablename__ = "broker_orders"
+    __table_args__ = (UniqueConstraint("user_id", "client_order_id", name="uq_broker_orders_user_client_id"),
+                      Index("ix_broker_orders_user_state", "user_id", "state"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    adapter: Mapped[str] = mapped_column(String(40))
+    account_ref: Mapped[str] = mapped_column(String(80))
+    client_order_id: Mapped[str] = mapped_column(String(80))
+    broker_order_id: Mapped[str | None] = mapped_column(String(80))
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))
+    order_type: Mapped[str] = mapped_column(String(20))
+    volume: Mapped[Decimal]
+    price: Mapped[Decimal | None]
+    stop_loss: Mapped[Decimal | None]
+    take_profit: Mapped[Decimal | None]
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20))
+    filled_volume: Mapped[Decimal] = mapped_column(default=Decimal(0))
+    avg_fill_price: Mapped[Decimal | None]
+    last_error: Mapped[str | None] = mapped_column(Text)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class LiveApproval(IdMixin, Base):
+    """Increment 8: the owner's explicit, audited, revocable approval for live trading on one broker account.
+
+    An approval is necessary but never sufficient: the Live Safety Gate checks every other condition too, and in this
+    build the gate stays closed with LIVE_ADAPTER_NOT_INCLUDED. status: PENDING | APPROVED | REVOKED.
+    """
+
+    __tablename__ = "live_approvals"
+    __table_args__ = (Index("ix_live_approvals_user_status", "user_id", "status"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    broker: Mapped[str] = mapped_column(String(80))
+    account_ref: Mapped[str] = mapped_column(String(80))
+    symbols: Mapped[list] = mapped_column(JSON, default=list)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="PENDING")
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    requested_at: Mapped[datetime] = mapped_column(default=utcnow)
+    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    risk_confirmed_at: Mapped[datetime | None]  # the risk confirmation the approval was given against
+    revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None]
+    revoke_reason: Mapped[str | None] = mapped_column(Text)

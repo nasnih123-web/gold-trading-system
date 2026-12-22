@@ -1,7 +1,10 @@
 """Trading safety invariant.
 
-There is intentionally NO live broker order adapter and NO broker order-routing function in the codebase: only
-the paper (simulated) execution engine fills orders. This module documents the invariant so tests can assert it.
+There is intentionally NO live broker order adapter in the codebase: only the paper (simulated) execution engine fills
+orders. Increment 8 added the order-routing CONTRACT (app/modules/execution/broker.py), a persisted order lifecycle
+with reconciliation (coordinator.py) and an in-memory SimulatorBroker (FIXTURE) for tests; the Live Safety Gate
+(app/services/live_gate.py) refuses every adapter while REAL_ADAPTERS is empty, so the status stays
+LIVE_ADAPTER_NOT_INCLUDED. No API route reaches a broker adapter.
 """
 
 from __future__ import annotations

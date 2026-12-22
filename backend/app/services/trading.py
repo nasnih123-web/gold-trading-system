@@ -110,7 +110,11 @@ def live_status(db: Session, user: User) -> dict[str, Any]:
     if emergency_state(db, user).get("stop_new_trades"):
         reasons.append("EMERGENCY_STOP: new trades are stopped.")
     reasons.append("LIVE_ADAPTER_NOT_INCLUDED: this build contains no live order adapter; only paper trading runs.")
-    return {"locked": True, "live_requested": requested, "reasons": reasons, "paper_available": True}
+    from app.services.live_gate import evaluate
+
+    gate = evaluate(db, user)
+    return {"locked": True, "live_requested": requested, "reasons": reasons, "paper_available": True,
+            "gate": {"status": gate["status"], "allowed": gate["allowed"], "failed": gate["failed"]}}
 
 
 # ---------------------------------------------------------------------------------------------- emergency

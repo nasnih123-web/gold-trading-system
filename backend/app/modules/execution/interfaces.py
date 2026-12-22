@@ -1,14 +1,8 @@
-"""Interface for the execution module. Order execution contracts. Phase 0: NO implementation exists."""
+"""Interface for the execution module. The order-routing contract lives in app/modules/execution/broker.py
+(Increment 8). The only implementation in this build is the in-memory SimulatorBroker (FIXTURE); no live adapter."""
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from app.modules.execution.broker import BrokerAdapter
 
-from app.schemas.contracts import Order
-
-
-@runtime_checkable
-class BrokerAdapter(Protocol):
-    def submit(self, order: Order) -> Order: ...
-    def cancel(self, provider_order_id: str) -> None: ...
-    def reconcile(self) -> list[Order]: ...
+__all__ = ["BrokerAdapter"]
