@@ -34,6 +34,11 @@ if (CDP) {
   }
   const ctx = browser.contexts()[0];
   page = ctx.pages()[0] ?? (await ctx.waitForEvent("page"));
+  // The WebView can still be on about:blank when DevTools first answers; wait for the app origin before using it
+  // (goto about:blank#/ then localStorage throws "Access is denied for this document").
+  for (let i = 0; i < 60 && !/^https?:/.test(page.url()); i++) await new Promise((r) => setTimeout(r, 1000));
+  if (!/^https?:/.test(page.url())) throw new Error(`app page never loaded (url: ${page.url()})`);
+  await page.waitForLoadState("domcontentloaded").catch(() => {});
   base = page.url().split("#")[0];
   await page.setViewportSize?.({ width: 1440, height: 900 }).catch(() => {});
 } else {
@@ -48,9 +53,14 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
 const report = { mode: CDP ? "tauri-webview2" : "web", base, backend: "unknown", shots: [], overflow: [], errors };
 const setPrefs = async (v) => {
-  await page.goto(`${base}#/`);
-  await page.evaluate((p) => localStorage.setItem("gts.prefs.v1", JSON.stringify(p)),
-    { lang: v.lang, theme: v.theme, onboarded: true, glass: "auto", motion: "reduced" });
+  for (let i = 0; ; i++) {
+    try {
+      await page.goto(`${base}#/`);
+      await page.evaluate((p) => localStorage.setItem("gts.prefs.v1", JSON.stringify(p)),
+        { lang: v.lang, theme: v.theme, onboarded: true, glass: "auto", motion: "reduced" });
+      break;
+    } catch (e) { if (i >= 4) throw e; await page.waitForTimeout(2000); }
+  }
   await page.reload();
 };
 
