@@ -154,6 +154,8 @@ jobs:
           "Portable build: run GoldTradingSystem.exe. Keep the gts-backend folder next to it. Needs Microsoft Edge WebView2 Runtime (preinstalled on Windows 11). Data is stored in %APPDATA%\dev.goldtradingsystem.desktop" | Set-Content "$port\README.txt"
           Compress-Archive -Path "$port\*" -DestinationPath "$out\GoldTradingSystem_${ver}_x64_portable.zip"
           Get-ChildItem $out | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object "$out\SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installers, path: dist-win }
       - name: Install silently, launch the real app, WebView2 smoke test + screenshots
         shell: pwsh
         run: |
@@ -182,8 +184,6 @@ jobs:
           Start-Sleep 3
           "sidecar processes after kill: $((Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'gts-backend.exe' }).Count)"
           if ($code -ne 0) { throw "WebView2 smoke test failed ($code)" }
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-installers, path: dist-win }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-screenshots, path: win-shots, if-no-files-found: ignore }

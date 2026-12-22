@@ -28,7 +28,7 @@ backend; the same UI can also run as a local web panel.
 Download from the GitHub release:
 - `Gold Trading System_<ver>_x64-setup.exe` — per-user NSIS installer (recommended), or
 - `Gold Trading System_<ver>_x64_en-US.msi`, or
-- `GoldTradingSystem_<ver>_x64_portable.zip` — unzip anywhere and run `gold-trading-system.exe` (keep the `gts-backend` folder next to it).
+- `GoldTradingSystem_<ver>_x64_portable.zip` — unzip anywhere and run `GoldTradingSystem.exe` (keep the `gts-backend` folder next to it).
 
 The installers are **not code-signed**. Windows SmartScreen will warn: click **More info → Run anyway**. Check the
 SHA-256 from `SHA256SUMS.txt` on the release before running. WebView2 Runtime is required (preinstalled on Windows 11;
@@ -88,7 +88,7 @@ the owner — the public source may be read but not reused or redistributed with
 از صفحه Release یکی از این‌ها را دانلود کنید:
 - `Gold Trading System_<ver>_x64-setup.exe` (نصب‌کننده پیشنهادی)، یا
 - فایل `.msi`، یا
-- نسخه پرتابل `GoldTradingSystem_<ver>_x64_portable.zip`: از حالت فشرده خارج کنید و `gold-trading-system.exe` را اجرا کنید (پوشه `gts-backend` باید کنار آن بماند).
+- نسخه پرتابل `GoldTradingSystem_<ver>_x64_portable.zip`: از حالت فشرده خارج کنید و `GoldTradingSystem.exe` را اجرا کنید (پوشه `gts-backend` باید کنار آن بماند).
 
 نصب‌کننده‌ها **امضای دیجیتال ندارند**؛ ویندوز (SmartScreen) هشدار می‌دهد: روی **More info** و سپس **Run anyway** بزنید.
 قبل از اجرا، SHA-256 فایل را با `SHA256SUMS.txt` مقایسه کنید. داده‌ها و لاگ‌ها در
