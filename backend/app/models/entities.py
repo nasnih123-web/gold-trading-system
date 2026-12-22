@@ -87,6 +87,10 @@ class StrategyVersion(IdMixin, Base):
     validation_status: Mapped[str] = mapped_column(String(20), default="UNVALIDATED")
     execution_mode: Mapped[str] = mapped_column(String(20), default="ANALYSIS_ONLY")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Increment 5: traceability of compiled / converted versions (NULL for versions saved before 0009).
+    compiler_version: Mapped[str | None] = mapped_column(String(40))  # e.g. graph-compiler/1.0.0, pine-converter/1.1.0
+    source_sha256: Mapped[str | None] = mapped_column(String(64))  # canonical hash of the source the version came from
+    origin: Mapped[dict | None] = mapped_column(JSON)  # e.g. AI provider/model, removed fields, review_required
 
 
 class TradingSignal(IdMixin, Base):
@@ -559,3 +563,48 @@ class EconomicEvent(IdMixin, Base):
     ingested_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
     alerted_at: Mapped[datetime | None]
+
+
+class ChartDrawing(IdMixin, Base):
+    """A user drawing on a chart, bound to symbol + timeframe and owned by a user (optionally one trading account).
+
+    points: list of {"t": ISO-8601 UTC | null, "p": price | null} anchors; which coordinates are required depends on
+    kind (see app/api/routes/chart.py). style: {"color": "#rrggbb", "width": 1..8, "dash": "solid|dashed|dotted"}.
+    """
+
+    __tablename__ = "chart_drawings"
+    __table_args__ = (Index("ix_chart_drawings_scope", "user_id", "symbol", "timeframe"),)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("trading_accounts.id"))
+    symbol: Mapped[str] = mapped_column(String(40))
+    timeframe: Mapped[str] = mapped_column(String(5))
+    kind: Mapped[str] = mapped_column(String(24))
+    points: Mapped[list] = mapped_column(JSON)
+    style: Mapped[dict] = mapped_column(JSON)
+    text: Mapped[str | None] = mapped_column(String(500))
+    visible: Mapped[bool] = mapped_column(default=True)
+    revision: Mapped[int] = mapped_column(default=1)  # optimistic concurrency: PUT must send the current revision
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class StrategyGraph(IdMixin, Base):
+    """One immutable saved version of a Strategy Builder flow-canvas graph. graph_key groups the versions of one
+    graph; every save is a new version (never overwritten). A version that compiled and was published links the
+    StrategyVersion it produced."""
+
+    __tablename__ = "strategy_graphs"
+    __table_args__ = (UniqueConstraint("graph_key", "version", name="uq_strategy_graphs_key_version"),
+                      Index("ix_strategy_graphs_user", "user_id", "graph_key"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    graph_key: Mapped[UUID]
+    version: Mapped[int]
+    name: Mapped[str] = mapped_column(String(120))
+    graph: Mapped[dict] = mapped_column(JSON)
+    graph_sha256: Mapped[str] = mapped_column(String(64))
+    compiler_version: Mapped[str] = mapped_column(String(40))
+    compile_status: Mapped[str] = mapped_column(String(10))  # OK | ERROR
+    compile_errors: Mapped[list] = mapped_column(JSON)
+    strategy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("strategy_versions.id"))
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

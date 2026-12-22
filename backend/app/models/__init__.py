@@ -6,6 +6,7 @@ from app.models.entities import (
     AppSetting,
     AuditLog,
     BacktestRun,
+    ChartDrawing,
     ContractSpec,
     DatasetUpload,
     DatasetUploadChunk,
@@ -24,6 +25,7 @@ from app.models.entities import (
     ProviderTick,
     RiskConfiguration,
     Strategy,
+    StrategyGraph,
     StrategyVersion,
     TradingAccount,
     TradingSignal,
@@ -33,6 +35,8 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "ChartDrawing",
+    "StrategyGraph",
     "AccountRiskState",
     "NewsItemRow",
     "EconomicEvent",
