@@ -53,8 +53,8 @@ def test_module_has_no_order_or_modify_calls_ast_and_text() -> None:
     assert "login" not in called  # credentials go to initialize(); mt5.login() is never called (account.login is read)
     assert set(READ_FUNCTIONS) == {"initialize", "shutdown", "last_error", "version", "terminal_info", "account_info", "symbol_info",
                                    "positions_get", "orders_get"}
-    # every getattr(mod, fn) goes through _read, which asserts fn in READ_FUNCTIONS
-    assert "assert fn in READ_FUNCTIONS" in src
+    # every getattr(mod, fn) goes through _read, which refuses (explicit raise, not assert) any fn not in READ_FUNCTIONS
+    assert "if fn not in READ_FUNCTIONS:" in src and "assert fn in READ_FUNCTIONS" not in src
 
 
 def test_no_order_send_anywhere_in_the_backend() -> None:
@@ -238,3 +238,26 @@ def test_provider_verify_uses_mt5_spec(fake_api) -> None:  # type: ignore[no-unt
     r = c.post("/api/v1/instruments/XAUUSD/spec/provider-verify", headers=H).json()
     assert r["verification"] == "PROVIDER_VERIFIED", r
     assert "MT5 symbol_info(XAUUSD.m) on Fixture-Demo" in r["spec"]["provider_source"]
+
+
+# ---------------------------------------------------------------------------------------------- review N2
+@pytest.mark.parametrize("fn", ["order_send", "order_check", "positions_total_close", "anything"])
+def test_read_guard_refuses_non_read_functions_explicitly(fn: str) -> None:
+    c, fake, _ = _conn()
+    with pytest.raises(MT5Error) as ei:
+        c._read(fn)
+    assert ei.value.code == "READ_ONLY_VIOLATION"
+    assert fake.calls == []  # refused before the terminal is even touched
+
+
+def test_read_guard_holds_under_python_optimize() -> None:
+    """`python -O` strips assert statements; the guard must not be one."""
+    import subprocess
+    import sys
+
+    code = ("from app.modules.connectors.mt5 import MT5ReadConnector, MT5Error\n"
+            "c = MT5ReadConnector({'login': 1, 'server': 'x', 'enabled': True}, 'pw', loader=lambda: None)\n"
+            "try:\n    c._read('order_send')\nexcept MT5Error as e:\n    print(e.code)\n")
+    out = subprocess.run([sys.executable, "-O", "-c", code], capture_output=True, text=True, timeout=60,
+                         cwd=pathlib.Path(__file__).resolve().parents[1])
+    assert out.stdout.strip() == "READ_ONLY_VIOLATION", out.stderr

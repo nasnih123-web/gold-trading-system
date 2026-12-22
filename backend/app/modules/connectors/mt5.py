@@ -229,7 +229,8 @@ class MT5ReadConnector:
 
     def _read(self, fn: str, *args: Any) -> Any:
         """One read call; None from a read that should return data is an error (disconnect if IPC)."""
-        assert fn in READ_FUNCTIONS
+        if fn not in READ_FUNCTIONS:  # explicit raise, not `assert`: must hold under `python -O` too (review N2)
+            raise self._err("READ_ONLY_VIOLATION", f"{fn}() is not a read-only MT5 function; refused")
         with self._lock:
             mod = self.ensure()
             res = getattr(mod, fn)(*args)
