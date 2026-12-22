@@ -66,7 +66,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/bin/pip" install -q pip-audit cyclonedx-bom
           mkdir -p ../release-backend
-          "$RUNNER_TEMP/tools/bin/pip-audit" -r requirements.lock --require-hashes --disable-pip --progress-spinner off --desc on | tee ../release-backend/pip-audit.txt
+          "$RUNNER_TEMP/tools/bin/pip-audit" -r requirements.lock --require-hashes --disable-pip --progress-spinner off --desc on 2>&1 | tee ../release-backend/pip-audit.txt; test "${PIPESTATUS[0]}" = 0
           "$RUNNER_TEMP/tools/bin/cyclonedx-py" requirements requirements.lock --of JSON -o ../release-backend/sbom-python.cdx.json
           python ../scripts/release/licenses.py python requirements.lock | tee ../release-backend/licenses-python.md
           grep -q "psycopg" ../release-backend/licenses-python.md
