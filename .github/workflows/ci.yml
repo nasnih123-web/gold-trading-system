@@ -163,7 +163,7 @@ jobs:
           if (-not $exe) { throw "installed app not found" }
           "Installed: $($exe.FullName)"
           Get-ChildItem (Join-Path $exe.DirectoryName "gts-backend") | Select-Object -First 5
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+          $env:GTS_WEBVIEW_DEBUG_PORT = "9222"
           $app = Start-Process $exe.FullName -PassThru
           Start-Sleep 15
           Push-Location scripts; npm install --no-audit --no-fund; Pop-Location

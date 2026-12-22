@@ -18,6 +18,25 @@ fn app_info() -> serde_json::Value {
     serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "trading": "live trading off by default; paper only" })
 }
 
+/// Builds the main window from tauri.conf.json. When GTS_WEBVIEW_DEBUG_PORT is set (CI smoke test, local debugging)
+/// the WebView2 DevTools protocol is opened on 127.0.0.1:<port> so an automated test can drive the real app.
+/// It is off unless that environment variable is set by whoever starts the process.
+fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let cfg = app.config().app.windows.first().cloned().expect("main window config");
+    #[allow(unused_mut)]
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &cfg)?;
+    #[cfg(windows)]
+    {
+        if let Some(port) = std::env::var("GTS_WEBVIEW_DEBUG_PORT").ok().filter(|p| p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty()) {
+            builder = builder.additional_browser_args(&format!(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+            ));
+        }
+    }
+    builder.build()?;
+    Ok(())
+}
+
 pub fn run() {
     let backend = Arc::new(Backend::new());
     let backend_for_setup = backend.clone();
@@ -33,6 +52,7 @@ pub fn run() {
         .manage(backend.clone())
         .invoke_handler(tauri::generate_handler![backend_config, app_info])
         .setup(move |app| {
+            create_main_window(app)?;
             // Tray: show / quit. Quit performs a clean shutdown (backend child is killed).
             let show = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;

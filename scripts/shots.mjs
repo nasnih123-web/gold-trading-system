@@ -28,7 +28,10 @@ const variants = [
 
 let browser, page, base;
 if (CDP) {
-  browser = await chromium.connectOverCDP(CDP, { timeout: 60000 });
+  for (let i = 0; i < 40 && !browser; i++) {
+    try { browser = await chromium.connectOverCDP(CDP, { timeout: 10000 }); }
+    catch (e) { if (i === 39) throw e; await new Promise((r) => setTimeout(r, 3000)); }
+  }
   const ctx = browser.contexts()[0];
   page = ctx.pages()[0] ?? (await ctx.waitForEvent("page"));
   base = page.url().split("#")[0];
