@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.routes.datasets import get_owned, load_candles
 from app.api.routes.instruments import to_spec
 from app.database.session import get_session
-from app.models import AuditLog, BacktestRun, ContractSpec, StrategyVersion, WalkForwardRun
+from app.models import AuditLog, BacktestRun, ContractSpec, WalkForwardRun
 from app.modules.backtesting.csv_import import CsvError, parse_csv
 from app.modules.backtesting.engine import ENGINE_VERSION, BacktestConfig, Candle, run_backtest, summarize
 from app.modules.instruments.contract import REQUIRED_FOR_SIZING
@@ -22,6 +22,7 @@ from app.modules.optimization.walkforward import OptimizationError, walk_forward
 from app.modules.strategies.rules import StrategyDefinition
 from app.services import demo_data
 from app.services.owner import get_or_create_owner
+from app.services.ownership import NotOwned, owned_version
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
 Pos = Annotated[Decimal, Field(ge=0)]
@@ -92,9 +93,10 @@ def _demo_candles(symbol: str, tf: str, bars: int) -> list[Candle]:
 
 def _definition(body: BacktestIn, db: Session) -> StrategyDefinition:
     if body.strategy_version_id:
-        v = db.get(StrategyVersion, body.strategy_version_id)
-        if v is None:
-            raise HTTPException(404, "strategy version not found")
+        try:  # owned through its strategy; another tenant's version is answered 404 (review B1)
+            v = owned_version(db, get_or_create_owner(db), body.strategy_version_id)
+        except NotOwned as exc:
+            raise HTTPException(404, "strategy version not found") from exc
         defn = StrategyDefinition.model_validate(v.definition)
     else:
         assert body.definition is not None

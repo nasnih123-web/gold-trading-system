@@ -381,6 +381,13 @@ def place_order(db: Session, user: User, req: OrderRequest,
     """`allowed_quote_qualities` (Increment 6) only tightens the gate: a forward test passes the provenance of the bars
     it decided on, so a fill can never silently happen on a DEMO / other-source quote."""
     acc = get_account(db, user, req.account_id)
+    if req.strategy_id is not None:  # an order may only be tagged with the user's own strategy (review B1 audit)
+        from app.services.ownership import NotOwned, owned_strategy
+
+        try:
+            owned_strategy(db, user, req.strategy_id)
+        except NotOwned as exc:
+            raise TradingError("NOT_FOUND", "strategy not found", 404) from exc
     _replay_guard(acc)
     R.lock_account(db, acc)  # serialises orders/fills of this account until commit (max positions, idempotency)
     # 1) emergency

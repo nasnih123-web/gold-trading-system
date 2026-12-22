@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.database.base import utcnow
 from app.database.session import get_session
-from app.models import AuditLog, LedgerEntry, Order, Position, StrategyVersion, TradingAccount, TradingSignal, User
+from app.models import AuditLog, LedgerEntry, Order, Position, TradingAccount, TradingSignal, User
 from app.modules.instruments.contract import dec_str
 from app.services import risk_engine as R
 from app.services import trading as T
@@ -353,9 +353,12 @@ def scan(body: ScanIn, db: Session = Depends(get_session)) -> dict:
     from app.services.signals import scan as do_scan
 
     user = get_or_create_owner(db)
-    v = db.get(StrategyVersion, body.strategy_version_id)
-    if v is None:
-        raise HTTPException(404, "strategy version not found")
+    from app.services.ownership import NotOwned, owned_version
+
+    try:  # owned through its strategy; another tenant's version is answered 404 (review B1)
+        v = owned_version(db, user, body.strategy_version_id)
+    except NotOwned as exc:
+        raise HTTPException(404, "strategy version not found") from exc
     if body.data_source == "DATASET":
         if not body.dataset_id:
             raise HTTPException(422, "dataset_id required")
