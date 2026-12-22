@@ -81,7 +81,7 @@ async function apiSend<T>(method: "POST" | "PUT", path: string, body: unknown, t
 export const apiPost = <T>(path: string, body: unknown, timeoutMs?: number) => apiSend<T>("POST", path, body, timeoutMs);
 export const apiPut = <T>(path: string, body: unknown) => apiSend<T>("PUT", path, body);
 
-// ---- Phase 1 contracts
+// ---- strategies, backtests, specs, datasets
 export interface StrategyRow {
   id: string; name: string; status: string; archived: boolean; updated_at: string; version: number | null; version_id: string | null;
   source_type: string | null; definition: Record<string, unknown> | null; validation_status: string | null; execution_mode: string | null; backtest_runs: number;

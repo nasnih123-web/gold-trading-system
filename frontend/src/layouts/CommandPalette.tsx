@@ -5,7 +5,11 @@ import { useI18n } from "@/i18n";
 import { usePrefs } from "@/app/prefs";
 import { NAV } from "@/app/nav";
 import { Glass } from "@/design-system/glass";
-import { instruments, strategies, accounts } from "@/mocks/data";
+import { useApi } from "@/hooks/useApi";
+import { useAccounts } from "@/features/common";
+import type { StrategyRow } from "@/services/api";
+
+interface Inst { symbol: string; name: string; name_fa: string }
 
 interface Cmd { id: string; label: string; group: string; run: () => void }
 
@@ -17,15 +21,19 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [q, setQ] = useState("");
   const [idx, setIdx] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const accs = useAccounts(0);
+  const instR = useApi<Inst[]>(open && accs.online ? "/market/instruments" : null);
+  const stratR = useApi<StrategyRow[]>(open && accs.online ? "/strategies" : null);
+  const instruments = useMemo(() => instR.data ?? [], [instR.data]), strategies = useMemo(() => stratR.data ?? [], [stratR.data]), accounts = accs.list;
   const cmds = useMemo<Cmd[]>(() => [
     ...NAV.map((n) => ({ id: n.path, label: t(n.key), group: L("Pages", "صفحات"), run: () => nav(n.path) })),
-    ...instruments.map((i) => ({ id: i.symbol, label: `${i.symbol} — ${lang === "fa" ? i.fa : i.en}`, group: L("Instruments", "دارایی‌ها"), run: () => nav(`/chart?symbol=${i.symbol}`) })),
-    ...strategies.map((s) => ({ id: s.id, label: `${s.name} v${s.version}`, group: L("Strategies", "استراتژی‌ها"), run: () => nav("/strategies") })),
+    ...instruments.map((i) => ({ id: i.symbol, label: `${i.symbol} — ${lang === "fa" ? i.name_fa : i.name}`, group: L("Instruments", "دارایی‌ها"), run: () => nav(`/chart?symbol=${i.symbol}`) })),
+    ...strategies.map((s) => ({ id: s.id, label: s.name, group: L("Strategies", "استراتژی‌ها"), run: () => nav("/strategies") })),
     ...accounts.map((a) => ({ id: a.id, label: a.alias, group: L("Accounts", "حساب‌ها"), run: () => set("accountId", a.id) })),
     { id: "theme", label: L("Toggle dark / light theme", "تغییر تم تاریک / روشن"), group: L("Commands", "دستورات"), run: () => set("theme", prefs.theme === "dark" ? "light" : "dark") },
     { id: "lang", label: L("Switch to Persian", "Switch to English"), group: L("Commands", "دستورات"), run: () => set("lang", prefs.lang === "fa" ? "en" : "fa") },
     { id: "side", label: L("Toggle sidebar", "باز/بسته کردن منو"), group: L("Commands", "دستورات"), run: () => set("sidebarCollapsed", !prefs.sidebarCollapsed) },
-  ], [t, L, lang, nav, set, prefs]);
+  ], [t, L, lang, nav, set, prefs, instruments, strategies, accounts]);
   const list = useMemo(() => cmds.filter((c) => c.label.toLowerCase().includes(q.toLowerCase())).slice(0, 12), [cmds, q]);
   useEffect(() => { if (open) { setQ(""); setIdx(0); setTimeout(() => input.current?.focus(), 0); } }, [open]);
   useEffect(() => setIdx(0), [q]);

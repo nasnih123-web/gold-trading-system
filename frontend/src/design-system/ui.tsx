@@ -39,7 +39,7 @@ export function FutureButton({ children, icon, variant = "secondary", size = "md
   const { t, L } = useI18n();
   return (
     <Button variant={variant} size={size} icon={icon} className={className}
-      onClick={() => toast({ kind: "info", title: t("phaseNext"), body: L("This action is part of the roadmap and has no effect in Phase 0.", "این عملیات در نقشه راه است و در فاز صفر اثری ندارد.") })}>
+      onClick={() => toast({ kind: "info", title: t("phaseNext"), body: L("This action is not implemented in v1.0 and has no effect. See ROADMAP.md.", "این عملیات در نسخه ۱.۰ پیاده‌سازی نشده و اثری ندارد. ROADMAP.md را ببینید.") })}>
       {children}
     </Button>
   );

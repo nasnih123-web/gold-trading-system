@@ -3,7 +3,10 @@ import { useI18n } from "@/i18n";
 import { Badge, Card, DataTable, PageHeader, StateView } from "@/design-system/ui";
 import { useGlass } from "@/design-system/glass";
 import { useBackend } from "@/hooks/useBackend";
-import { audit } from "@/mocks/data";
+import { useApi } from "@/hooks/useApi";
+import { apiGet } from "@/services/api";
+
+interface AuditRow { at: string; category: string; action: string; entity_type: string | null; entity_id: string | null }
 
 interface Perf { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }
 
@@ -19,7 +22,8 @@ export default function Health() {
     const loop = () => { frames++; if (performance.now() - start < 1000) raf = requestAnimationFrame(loop); else setFps(frames); };
     raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf);
   }, []);
-  useEffect(() => { if (be.checkedAt) { const s = performance.now(); fetch("http://127.0.0.1:8765/api/v1/health/live").then(() => setLat(performance.now() - s)).catch(() => setLat(null)); } }, [be.checkedAt]);
+  useEffect(() => { if (be.checkedAt) { const s = performance.now(); apiGet("/health/live").then(() => setLat(performance.now() - s)).catch(() => setLat(null)); } }, [be.checkedAt]);
+  const audit = useApi<AuditRow[]>(be.status === "up" ? "/audit?limit=200" : null, 30000);
   const comps = [
     { name: "Backend", status: be.status, detail: be.error ?? be.health?.version },
     ...(be.health?.components.filter((c) => c.name !== "backend").map((c) => ({ name: c.name, status: c.status, detail: c.detail ?? "" })) ?? []),
@@ -47,10 +51,11 @@ export default function Health() {
           <ul className="space-y-2">{(be.health?.trading.reasons ?? ["Backend unreachable → fail closed"]).map((r) => <li key={r} className="rounded-lg bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] text-warn" dir="ltr">{r}</li>)}</ul>
         </Card>
       </div>
-      <Card className="mt-3" title={L("Audit log", "گزارش ممیزی")} demo bodyClass="p-0">
-        <DataTable caption="Audit" rowKey={(r) => r.at + r.action} rows={audit} columns={[
-          { key: "t", header: L("Time", "زمان"), render: (r) => <span className="num">{fmtDate(r.at)}</span> }, { key: "c", header: L("Category", "دسته"), render: (r) => <Badge>{r.cat}</Badge> },
-          { key: "a", header: L("Action", "عملیات"), render: (r) => <span className="num">{r.action}</span> }, { key: "ac", header: L("Actor", "عامل"), render: (r) => r.actor }]} />
+      <Card className="mt-3" title={L("Audit log", "گزارش ممیزی")} bodyClass="p-0">
+        {audit.error && <div className="p-3 text-[12.5px] text-neg">{audit.error}</div>}
+        <DataTable caption="Audit" rowKey={(r) => r.at + r.action + (r.entity_id ?? "")} rows={audit.data ?? []} empty={be.status === "up" ? L("No audit records yet.", "هنوز رکورد ممیزی ثبت نشده است.") : L("Backend offline — audit log unavailable.", "Backend خاموش است — گزارش ممیزی در دسترس نیست.")} columns={[
+          { key: "t", header: L("Time", "زمان"), render: (r) => <span className="num">{fmtDate(r.at)}</span> }, { key: "c", header: L("Category", "دسته"), render: (r) => <Badge>{r.category}</Badge> },
+          { key: "a", header: L("Action", "عملیات"), render: (r) => <span className="num">{r.action}</span> }, { key: "ac", header: L("Entity", "موجودیت"), render: (r) => <span className="text-fg-3">{r.entity_type ?? "—"}</span> }]} />
       </Card>
     </div>
   );
