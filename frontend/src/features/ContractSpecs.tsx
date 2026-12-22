@@ -21,7 +21,8 @@ const LABELS: Record<SpecField, [string, string, string]> = {
 };
 const STATUS_TONE = { OK: "pos", BELOW_MIN_VOLUME: "warn", INSUFFICIENT_MARGIN: "neg", INCOMPLETE_SPEC: "warn", INVALID_INPUT: "neg", CURRENCY_CONVERSION_REQUIRED: "neg" } as const;
 const VER_TONE = { UNVERIFIED: "warn", USER_VERIFIED: "teal", PROVIDER_VERIFIED: "pos" } as const;
-const TEXT_FIELDS = ["account_currency", "tick_value_currency", "unit", "grams_per_unit", "purity"] as const;
+const TEXT_FIELDS = ["account_currency", "tick_value_currency", "unit", "grams_per_unit", "purity", "swap_long", "swap_short"] as const;
+const SWAP_LABELS = { swap_long: ["Swap long (per lot per night)", "سواپ خرید (هر لات هر شب)"], swap_short: ["Swap short (per lot per night)", "سواپ فروش (هر لات هر شب)"] } as const;
 interface FxRow { base: string; quote: string; rate: string; source: string; origin: string; as_of: string }
 
 export default function ContractSection() {
@@ -99,6 +100,9 @@ export default function ContractSection() {
             {(form.unit === "COIN" || form.unit === "MESGHAL") && <Field label={L("Grams per unit", "گرم در هر واحد")} hint={L("From the mint / market spec", "از مشخصات ضرابخانه/بازار")}>{(id) => <input id={id} dir="ltr" inputMode="decimal" className={`${inputCls} num`} value={form.grams_per_unit ?? ""} onChange={(e) => setForm({ ...form, grams_per_unit: e.target.value })} />}</Field>}
             {SPEC_FIELDS.map((f) => (
               <Field key={f} label={L(LABELS[f][0], LABELS[f][1])} hint={LABELS[f][2]}>{(id) => <input id={id} dir="ltr" inputMode="decimal" className={`${inputCls} num`} placeholder={L("not set", "تعیین نشده")} value={form[f] ?? ""} onChange={(e) => setForm({ ...form, [f]: e.target.value })} />}</Field>
+            ))}
+            {(["swap_long", "swap_short"] as const).map((f) => (
+              <Field key={f} label={L(SWAP_LABELS[f][0], SWAP_LABELS[f][1])} hint={L("In the tick value currency; negative = a cost", "به ارز ارزش تیک؛ منفی = هزینه")}>{(id) => <input id={id} dir="ltr" inputMode="decimal" className={`${inputCls} num`} placeholder={L("not set", "تعیین نشده")} value={form[f] ?? ""} onChange={(e) => setForm({ ...form, [f]: e.target.value })} />}</Field>
             ))}
           </div>
           {cur?.conversion_missing && <Notice tone="neg">{L("Tick value and account currencies differ: add an explicit FX rate below. Until then nothing is sized or approved.", "ارز ارزش تیک و ارز حساب متفاوت است: نرخ تبدیل صریح را پایین اضافه کنید. تا آن زمان هیچ محاسبه یا تأییدی انجام نمی‌شود.")}</Notice>}

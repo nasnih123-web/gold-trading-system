@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "@/i18n";
-import { Badge, Card, DataTable, Delta, Notice, PageHeader, Segmented, Stat, StateView } from "@/design-system/ui";
+import { Badge, Card, DataTable, Delta, DemoBadge, Notice, PageHeader, Segmented, Stat, StateView } from "@/design-system/ui";
 import { EChart, baseAxis } from "@/design-system/chart";
 import { useBackend } from "@/hooks/useBackend";
 import { useApi } from "@/hooks/useApi";
@@ -60,22 +60,23 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader demo={false} title={t("dashboard")} subtitle={acc ? `${acc.alias} · ${acc.account_type} · ${acc.data_source}` : L("No account yet", "هنوز حسابی نیست")}
+      <PageHeader demo={!!acc?.demo_derived} title={t("dashboard")} subtitle={acc ? `${acc.alias} · ${acc.account_type} · ${acc.data_source}` : L("No account yet", "هنوز حسابی نیست")}
         actions={<Segmented label={L("Range", "بازه")} size="sm" value={range} onChange={setRange} options={[
           { value: "1d", label: L("Today", "امروز") }, { value: "y", label: L("Yesterday", "دیروز") }, { value: "7d", label: "7D" },
           { value: "30d", label: "30D" }, { value: "90d", label: "90D" }, { value: "1y", label: "1Y" }, { value: "all", label: L("All", "همه") }]} />} />
       <OfflineNotice />
       {on && !hasAcc && !accs.loading && <div className="mb-3"><Notice tone="gold">{noAcc} <button className="ms-1 underline" onClick={() => nav("/accounts")}>{L("Accounts", "حساب‌ها")}</button></Notice></div>}
       {acc?.account_type === "PAPER" && <div className="mb-3"><Notice tone="teal">{L("Paper account: balances and P&L are simulated, not real money.", "حساب کاغذی: موجودی و سود/زیان شبیه‌سازی‌شده است، نه پول واقعی.")}</Notice></div>}
+      {acc?.demo_derived && <div className="mb-3"><Notice tone="warn">{L("DEMO provenance: balance, equity and P&L of this account were derived from synthetic DEMO quotes - not market results.", "منشأ DEMO: موجودی، اکوئیتی و سود/زیان این حساب از قیمت‌های نمایشی (DEMO) به دست آمده - نتیجه بازار واقعی نیست.")}</Notice></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
         <Stat label={L("Total Balance", "موجودی کل")} value={m(balance)} />
-        <Stat label={L("Equity", "اکوئیتی")} value={acc ? m(Number(acc.equity)) : "—"} />
-        <Stat label={L("Free Margin", "مارجین آزاد")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
-        <Stat label={L("Used Margin", "مارجین مصرفی")} value="—" hint={L("Needs a broker connector", "نیازمند اتصال بروکر")} />
+        <Stat label={L("Equity", "اکوئیتی")} value={acc?.equity != null ? m(Number(acc.equity)) : "—"} hint={acc && acc.equity == null ? L("UNVERIFIED: a quote is stale or a spec is missing", "تأییدنشده: قیمت قدیمی یا مشخصات ناقص") : undefined} />
+        <Stat label={L("Free Margin", "مارجین آزاد")} value={acc?.free_margin != null ? m(Number(acc.free_margin)) : "—"} hint={acc?.free_margin == null ? L("Needs complete specs and fresh quotes (paper) or a broker connector", "نیازمند مشخصات کامل و قیمت تازه (کاغذی) یا اتصال بروکر") : undefined} />
+        <Stat label={L("Used Margin", "مارجین مصرفی")} value={acc?.used_margin != null ? m(Number(acc.used_margin)) : "—"} hint={acc?.used_margin == null ? L("Needs complete specs and fresh quotes (paper) or a broker connector", "نیازمند مشخصات کامل و قیمت تازه (کاغذی) یا اتصال بروکر") : undefined} />
         <Stat label={L("Today's P&L", "سود/زیان امروز")} value={hasAcc ? m(today) : "—"} tone={today >= 0 ? "pos" : "neg"} />
         <Stat label={L("Monthly P&L", "سود/زیان ماه")} value={hasAcc ? m(month) : "—"} tone={month >= 0 ? "pos" : "neg"} />
         <Stat label={L("Realized P&L", "سود/زیان محقق")} value={hasAcc ? m(realized) : "—"} delta={L("selected range", "بازه انتخابی")} />
-        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={acc ? m(Number(acc.unrealized_pnl)) : "—"} />
+        <Stat label={L("Unrealized P&L", "سود/زیان باز")} value={acc?.unrealized_pnl != null ? m(Number(acc.unrealized_pnl)) : "—"} />
         <Stat label={L("Current Drawdown", "افت سرمایه فعلی")} value={hasAcc && peak > 0 ? `${fmtNum(dd, 1)}%` : "—"} />
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
@@ -111,13 +112,13 @@ export default function Dashboard() {
             { key: "s", header: L("Symbol", "نماد"), render: (r) => <span className="font-semibold">{r.symbol}</span>, sort: (r) => r.symbol },
             { key: "d", header: L("Side", "جهت"), render: (r) => <Badge tone={r.side === "BUY" ? "pos" : "neg"}>{r.side}</Badge> },
             { key: "v", header: L("Volume", "حجم"), num: true, render: (r) => r.volume }, { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => r.entry_price },
-            { key: "p", header: "P&L", num: true, render: (r) => (r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—") }]} /> : empty(L("No open positions.", "موقعیت بازی نیست."))}
+            { key: "p", header: "P&L", num: true, render: (r) => <>{r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—"}{r.demo_derived && <DemoBadge className="ms-1" />}</> }]} /> : empty(L("No open positions.", "موقعیت بازی نیست."))}
         </Card>
         <Card title={L("Market Overview", "نمای بازار")} bodyClass="p-2">
           {(quotes.data ?? []).slice(0, 8).map((q) => (
             <button key={q.symbol} onClick={() => nav(`/chart?symbol=${q.symbol}`)} className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-start hover:bg-surface-2">
               <div><div className="text-[13px] font-semibold">{q.symbol}</div><div className="text-[11px]"><Badge tone={q.data_quality === "DEMO" ? "warn" : "teal"}>{q.data_quality}</Badge></div></div>
-              <div className="text-end"><div className="num text-[13px]">{fmtNum(Number(q.last_price), q.symbol === "XAUUSD" ? 2 : 0)}</div>{q.change_pct != null && <Delta v={Number(q.change_pct)} pct />}</div>
+              <div className="text-end"><div className="num text-[13px]">{q.last_price != null ? fmtNum(Number(q.last_price), q.symbol === "XAUUSD" ? 2 : 0) : "—"}</div>{q.change_pct != null && <Delta v={Number(q.change_pct)} pct />}</div>
             </button>))}
           {!quotes.data && empty(L("Backend offline.", "Backend آفلاین است."))}
         </Card>

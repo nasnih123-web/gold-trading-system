@@ -1,0 +1,2 @@
+3a244cac2c36425c880ade16864a35bb88cfaf78668cfdb3113c8de4d21093a2  licenses-python.md
+bb3c51ba09ce12ec4a29c72aebe4acb1624bc9ed534830d0e1fb05446bec195d  sbom-python.cdx.json

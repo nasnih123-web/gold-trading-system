@@ -1,0 +1,44 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/work/gts/venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /workspace/work/gts/gold-trading-system/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 21 items
+
+tests/test_inc02_market_data.py::test_provenance_labels_and_quality_score_rules PASSED [  4%]
+tests/test_inc02_market_data.py::test_provider_quote_requires_utc_and_rejects_bad_prices PASSED [  9%]
+tests/test_inc02_market_data.py::test_staleness_states PASSED            [ 14%]
+tests/test_inc02_market_data.py::test_backoff_is_exponential_and_capped PASSED [ 19%]
+tests/test_inc02_market_data.py::test_adapters_parse_documented_shapes PASSED [ 23%]
+tests/test_inc02_market_data.py::test_not_configured_providers_make_no_network_call PASSED [ 28%]
+tests/test_inc02_market_data.py::test_failover_backoff_and_recovery PASSED [ 33%]
+tests/test_inc02_market_data.py::test_rate_limit_honours_retry_after_and_auth_error_is_not_hammered PASSED [ 38%]
+tests/test_inc02_market_data.py::test_one_broken_adapter_never_crashes_and_invalid_quotes_fail_over PASSED [ 42%]
+tests/test_inc02_market_data.py::test_priority_override_and_health_round_trip PASSED [ 47%]
+tests/test_inc02_market_data.py::test_api_default_is_demo_not_configured_and_no_network PASSED [ 52%]
+tests/test_inc02_market_data.py::test_api_poll_stores_ticks_quotes_become_real_then_stale_then_manual PASSED [ 57%]
+tests/test_inc02_market_data.py::test_api_last_only_quote_is_shown_but_never_filled PASSED [ 61%]
+tests/test_inc02_market_data.py::test_api_series_from_ticks_and_health_survives_restart PASSED [ 66%]
+tests/test_inc02_market_data.py::test_api_provider_config_validation PASSED [ 71%]
+tests/test_inc02_market_data.py::test_iranian_units_conversions_are_explicit PASSED [ 76%]
+tests/test_inc02_market_data.py::test_api_iran_units_and_convert PASSED  [ 80%]
+tests/test_inc02_market_data.py::test_bar_alignment_and_incomplete_last_bar_and_no_future_ticks PASSED [ 85%]
+tests/test_inc02_market_data.py::test_streaming_parser_matches_one_shot_parser_and_validator PASSED [ 90%]
+tests/test_inc02_market_data.py::test_chunked_upload_api_equals_single_import_and_dedupes PASSED [ 95%]
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade PASSED [100%]
+
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/work/gts/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+tests/test_inc02_market_data.py::test_migration_0007_on_sqlite_upgrade_downgrade
+  /workspace/work/gts/venv/lib/python3.12/site-packages/alembic/config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 21 passed, 4 warnings in 1.52s ========================
+rc=0

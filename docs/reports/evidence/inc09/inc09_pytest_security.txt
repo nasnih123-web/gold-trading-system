@@ -1,0 +1,37 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /workspace/work/gts/venv/bin/python
+rootdir: /workspace/work/gts/gold-trading-system/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 22 items
+
+tests/test_inc09_security.py::test_argon2id_and_legacy_pbkdf2 PASSED     [  4%]
+tests/test_inc09_security.py::test_login_rehashes_legacy_pbkdf2 PASSED   [  9%]
+tests/test_inc09_security.py::test_session_rotation_listing_revocation_and_expiry PASSED [ 13%]
+tests/test_inc09_security.py::test_password_change_and_admin_actions_revoke_sessions PASSED [ 18%]
+tests/test_inc09_security.py::test_admin_can_list_and_revoke_another_users_sessions PASSED [ 22%]
+tests/test_inc09_security.py::test_account_lockout_and_ip_limit PASSED   [ 27%]
+tests/test_inc09_security.py::test_memory_limiter_is_bounded PASSED      [ 31%]
+tests/test_inc09_security.py::test_database_limiter_is_shared_between_workers PASSED [ 36%]
+tests/test_inc09_security.py::test_totp_rfc6238_vector PASSED            [ 40%]
+tests/test_inc09_security.py::test_mfa_enrol_login_replay_and_disable PASSED [ 45%]
+tests/test_inc09_security.py::test_cloud_settings_validation PASSED      [ 50%]
+tests/test_inc09_security.py::test_cloud_mode_owner_token_off_tls_hsts_docs PASSED [ 54%]
+tests/test_inc09_security.py::test_env_secret_fallback_is_local_only PASSED [ 59%]
+tests/test_inc09_security.py::test_security_headers PASSED               [ 63%]
+tests/test_inc09_security.py::test_no_secrets_in_logs_or_audit PASSED    [ 68%]
+tests/test_inc09_security.py::test_audit_log_has_no_write_route PASSED   [ 72%]
+tests/test_inc09_security.py::test_every_route_requires_authentication_except_the_public_probes PASSED [ 77%]
+tests/test_inc09_security.py::test_viewer_is_refused_on_every_mutating_route_and_admin_routes PASSED [ 81%]
+tests/test_inc09_security.py::test_tenant_isolation_and_per_user_idempotency_key PASSED [ 86%]
+tests/test_inc09_security.py::test_cloud_database_secret_store_is_encrypted_and_per_user PASSED [ 90%]
+tests/test_inc09_migration.py::test_migration_0012_sqlite_with_data PASSED [ 95%]
+tests/test_inc09_migration.py::test_migration_0012_postgres_with_data SKIPPED [100%]
+
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /workspace/work/gts/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 21 passed, 1 skipped, 1 warning in 10.08s ===================

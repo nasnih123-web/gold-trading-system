@@ -1,0 +1,15 @@
+# pip-audit verdict on the reviewed head 51de2ef (replaces an empty file - review finding N6)
+#
+# The CI artifact copied earlier from run 51181928191 (sbom_run51181928191/backend/pip-audit.txt) was EMPTY
+# (0 bytes; SHA-256 e3b0c442...b855 is the empty-file hash): that run's step wrote the file before commit 113a538 fixed
+# the tee. The empty file was removed from this folder and from both SHA256SUMS.txt files.
+#
+# Source of the lines below: GitHub Actions run 51185049870 (pull_request, head 51de2eff9c14ced60d87953cfe6fd70b3bd860ca),
+# job "backend" 158099150652, step "Dependency audit (pip-audit on the locked app dependencies), SBOM, license inventory",
+# log lines 496, 513 and 575 (verbatim, timestamps dropped):
+"$RUNNER_TEMP/tools/bin/pip-audit" -r requirements.lock --require-hashes --disable-pip --progress-spinner off --desc on 2>&1 | tee ../release-backend/pip-audit.txt; test "${PIPESTATUS[0]}" = 0
+No known vulnerabilities found
+15950a68a7ed99c59779717acefdceb3f69cfd31bde67d2c954f2a3cea4d7955  pip-audit.txt
+#
+# That artifact hash equals the SHA-256 of pip_audit_local.txt in this folder ("No known vulnerabilities found").
+# The run on the review-fix head is cited in docs/reports/REVIEW_FIXES.md.

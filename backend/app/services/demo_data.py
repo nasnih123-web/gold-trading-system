@@ -15,12 +15,16 @@ DEMO_PROVIDER = "demo-synthetic"
 INSTRUMENTS = [
     # symbol, name_en, name_fa, market, category, quote, base, synthetic_ref_price
     ("XAUUSD", "Gold Spot / US Dollar", "انس طلا / دلار", "GLOBAL", "SPOT_GOLD", "USD", "XAU", "2650.00"),
+    ("XAGUSD", "Silver Spot / US Dollar", "انس نقره / دلار", "GLOBAL", "SPOT_SILVER", "USD", "XAG", "31.00"),
+    ("DXY", "US Dollar Index", "شاخص دلار آمریکا", "GLOBAL", "INDEX", "PTS", None, "104.00"),
     ("IR-GOLD18", "18K Gold (per gram)", "طلای ۱۸ عیار (گرم)", "IRAN", "GOLD_18K", "IRR", None, "61000000"),
-    ("IR-MELTED", "Melted Gold (mesghal)", "طلای آب‌شده (مثقال)", "IRAN", "MELTED_GOLD", "IRR", None, "264000000"),
+    ("IR-GOLD24", "24K Gold (per gram)", "طلای ۲۴ عیار (گرم)", "IRAN", "GOLD_24K", "IRR", None, "81300000"),
+    ("IR-MELTED", "Melted Gold / Mazaneh (mesghal, 705)", "آب‌شده / مظنه (مثقال، ۷۰۵)", "IRAN", "MELTED_GOLD", "IRR", None, "264000000"),
     ("IR-EMAMI", "Emami Coin", "سکه امامی", "IRAN", "COIN", "IRR", None, "690000000"),
     ("IR-BAHAR", "Bahar Azadi Coin", "سکه بهار آزادی", "IRAN", "COIN", "IRR", None, "640000000"),
     ("IR-HALF", "Half Coin", "نیم‌سکه", "IRAN", "COIN", "IRR", None, "370000000"),
     ("IR-QUARTER", "Quarter Coin", "ربع‌سکه", "IRAN", "COIN", "IRR", None, "225000000"),
+    ("IR-GERAMI", "Gerami Coin (1 g)", "سکه گرمی", "IRAN", "COIN", "IRR", None, "120000000"),
     ("IR-USD-FREE", "USD Free Market", "دلار آزاد", "IRAN", "FX", "IRR", "USD", "1050000"),
 ]
 

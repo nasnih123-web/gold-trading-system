@@ -54,10 +54,12 @@ def test_users_are_isolated(users_mode, db_client) -> None:  # type: ignore[no-u
 
 
 def test_password_hashing() -> None:
-    from app.core.security import hash_password, verify_password
+    from app.core.security import hash_password, hash_password_pbkdf2, verify_password
 
-    h = hash_password("s3cret-pass", iterations=1000)
+    h = hash_password_pbkdf2("s3cret-pass", iterations=1000)  # legacy v1.0.0 format still verifies (Increment 9)
     assert h.startswith("pbkdf2_sha256$1000$") and verify_password("s3cret-pass", h) and not verify_password("nope", h)
+    a = hash_password("s3cret-pass")  # new hashes are Argon2id
+    assert a.startswith("$argon2id$") and verify_password("s3cret-pass", a) and not verify_password("nope", a)
 
 
 def _transport(responses: list[httpx.Response], seen: list[httpx.Request]) -> httpx.MockTransport:

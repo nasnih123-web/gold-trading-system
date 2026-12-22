@@ -35,6 +35,16 @@ class VersionIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+def _trace(source_type: str, source_code: str | None) -> dict:
+    """Compiler / converter version and source hash recorded with a version (Increment 5 traceability)."""
+    import hashlib
+
+    from app.modules.strategy_builder.pine import CONVERTER_VERSION
+
+    return {"compiler_version": CONVERTER_VERSION if source_type == "PINE" else None,
+            "source_sha256": hashlib.sha256(source_code.encode("utf-8")).hexdigest() if source_code else None}
+
+
 def _latest(db: Session, sid: UUID) -> StrategyVersion | None:
     return db.scalar(
         select(StrategyVersion).where(StrategyVersion.strategy_id == sid).order_by(StrategyVersion.version.desc()).limit(1)
@@ -144,6 +154,7 @@ def create(body: StrategyIn, db: Session = Depends(get_session)) -> dict:
         source_code=body.source_code,
         definition=body.definition.model_dump(mode="json"),
         validation_status="VALID",
+        **_trace(body.source_type, body.source_code),
     )
     db.add(v)
     db.add(
@@ -190,7 +201,8 @@ def get_version(sid: UUID, version: int, db: Session = Depends(get_session)) -> 
         raise HTTPException(404, "version not found")
     return {"id": str(v.id), "version": v.version, "source_type": v.source_type, "created_at": v.created_at.isoformat(),
             "definition": v.definition, "source_code": v.source_code, "validation_status": v.validation_status,
-            "execution_mode": v.execution_mode}
+            "execution_mode": v.execution_mode, "compiler_version": v.compiler_version, "source_sha256": v.source_sha256,
+            "origin": v.origin}
 
 
 @router.get("/{sid}/history")
@@ -216,6 +228,7 @@ def new_version(sid: UUID, body: VersionIn, db: Session = Depends(get_session)) 
         source_code=body.source_code,
         definition=body.definition.model_dump(mode="json"),
         validation_status="VALID",
+        **_trace(source_type, body.source_code),
     )
     db.add(v)
     s.updated_at = utcnow()  # a new version is a change to the strategy: list order follows it

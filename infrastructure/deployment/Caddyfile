@@ -1,0 +1,31 @@
+# Reverse proxy with automatic TLS (Increment 9). GTS_DOMAIN = public host name; GTS_TLS = "internal" (self-signed,
+# for tests / private networks) or an e-mail address for Let's Encrypt (ACME). HTTP is redirected to HTTPS by Caddy.
+{
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+{$GTS_DOMAIN:localhost} {
+	tls {$GTS_TLS:internal}
+	encode zstd gzip
+	request_body {
+		max_size 64MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	reverse_proxy backend:8765 {
+		header_up X-Forwarded-Proto https
+		health_uri /api/v1/health/ready
+		health_interval 15s
+		lb_try_duration 5s
+	}
+	log {
+		output stdout
+		format json
+	}
+}

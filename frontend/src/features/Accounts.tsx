@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Archive, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { usePrefs } from "@/app/prefs";
-import { Badge, Button, Card, DataTable, Field, Modal, Notice, PageHeader, StateView, inputCls } from "@/design-system/ui";
+import { Badge, Button, Card, DataTable, DemoBadge, Field, Modal, Notice, PageHeader, StateView, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { apiGet, apiPost, type AccountRow } from "@/services/api";
 import { OfflineNotice, useAccounts } from "./common";
@@ -41,7 +41,9 @@ export default function Accounts() {
       <div className="grid gap-3 md:grid-cols-3">
         {accs.list.map((a) => (
           <Card key={a.id} title={a.alias} subtitle={`${a.account_type}${a.broker ? ` · ${a.broker}` : ""}`} actions={<Badge tone={tn(a.connection)}>{a.connection}</Badge>} className={a.id === (prefs.accountId || accs.selected?.id) ? "ring-1 ring-gold" : ""}>
-            <div className="num text-[22px] font-semibold" style={{ textAlign: "start" }}>{fmtNum(Number(a.equity), 2)} <span className="text-[13px] text-fg-3">{a.currency}</span></div>
+            <div className="num text-[22px] font-semibold" style={{ textAlign: "start" }}>{a.equity != null ? fmtNum(Number(a.equity), 2) : "—"} <span className="text-[13px] text-fg-3">{a.currency}</span>{a.equity == null && <Badge tone="warn" className="ms-2">UNVERIFIED</Badge>}{a.demo_derived && <DemoBadge className="ms-2" />}</div>
+            {a.demo_derived ? <p className="text-[11.5px] text-warn" dir="auto">{L("Derived from synthetic DEMO quotes - not a market result.", "برگرفته از قیمت‌های نمایشی (DEMO) - نتیجه بازار واقعی نیست.")}</p> : null}
+            {a.equity == null && a.equity_problems?.length ? <p className="text-[11.5px] text-warn" dir="auto">{a.equity_problems.join("; ")}</p> : null}
             <div className="text-[12px] text-fg-3">{L("Equity", "اکوئیتی")} · {L("open positions", "موقعیت باز")}: <span className="num">{a.open_positions}</span> · {a.data_source}</div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant={a.id === prefs.accountId ? "primary" : "secondary"} onClick={() => set("accountId", a.id)}>{a.id === prefs.accountId ? L("Selected", "انتخاب‌شده") : L("Select", "انتخاب")}</Button>
@@ -56,8 +58,8 @@ export default function Accounts() {
           { key: "al", header: L("Alias", "نام مستعار"), render: (r) => <b>{r.alias}</b> }, { key: "t", header: L("Type", "نوع"), render: (r) => <Badge>{r.account_type}</Badge> },
           { key: "b", header: L("Broker", "بروکر"), render: (r) => r.broker ?? "—" }, { key: "n", header: L("Number", "شماره"), render: (r) => <span className="num">{r.account_number_masked ?? "—"}</span> },
           { key: "c", header: L("Currency", "ارز"), render: (r) => r.currency }, { key: "bal", header: L("Balance", "موجودی"), num: true, render: (r) => fmtNum(Number(r.balance), 2) },
-          { key: "u", header: L("Unrealized", "سود/زیان باز"), num: true, render: (r) => fmtNum(Number(r.unrealized_pnl), 2) },
-          { key: "eq", header: L("Equity", "اکوئیتی"), num: true, render: (r) => fmtNum(Number(r.equity), 2) },
+          { key: "u", header: L("Unrealized", "سود/زیان باز"), num: true, render: (r) => (r.unrealized_pnl != null ? fmtNum(Number(r.unrealized_pnl), 2) : "—") },
+          { key: "eq", header: L("Equity", "اکوئیتی"), num: true, render: (r) => <>{r.equity != null ? fmtNum(Number(r.equity), 2) : "—"}{r.demo_derived && <DemoBadge className="ms-1" />}</> },
           { key: "s", header: L("Connection", "اتصال"), render: (r) => <Badge tone={tn(r.connection)}>{r.connection}</Badge> },
           { key: "m", header: L("Margin", "مارجین"), render: () => <span className="text-fg-3">{L("needs broker", "نیازمند بروکر")}</span> },
         ]} />

@@ -1,0 +1,12 @@
+E       AssertionError: [IntegrityError('(sqlite3.IntegrityError) UNIQUE constraint failed: account_risk_states.account_id'), IntegrityError('...account_id'), IntegrityError('(sqlite3.IntegrityError) UNIQUE constraint failed: account_risk_states.account_id'), ...]
+E       assert False
+E       assert False
+2 failed, 19 deselected, 1 warning in 0.65s
+E       AssertionError: [{'order': {'id': '70455c87-eba1-4f22-a0bc-699c16af0f85', 'account_id': '26269d87-155d-4c0e-8ee8-973124bd334e', 'symbo...play': True}, IntegrityError('(sqlite3.IntegrityError) UNIQUE constraint failed: account_risk_states.account_id'), ...]
+E       assert False
+E       assert False
+2 failed, 19 deselected, 1 warning in 0.68s
+E       AssertionError: [IntegrityError('(sqlite3.IntegrityError) UNIQUE constraint failed: account_risk_states.account_id'), {'order': {'id':..._id': 'cf3fecda-b987-4f6a-af2b-ed98cb68ec3e', 'symbol': 'XAUUSD', 'side': 'BUY', ...}, 'idempotent_replay': True}, ...]
+E       assert False
+E       assert False
+2 failed, 19 deselected, 1 warning in 0.65s

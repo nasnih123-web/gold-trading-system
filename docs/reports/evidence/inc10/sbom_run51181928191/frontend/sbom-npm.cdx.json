@@ -1,0 +1,2359 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "serialNumber": "urn:uuid:e785106e-dd78-4c06-bdf3-86ffbb6b310c",
+  "metadata": {
+    "timestamp": "2026-12-22T22:06:24.350Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "npm",
+          "version": "10.9.9"
+        },
+        {
+          "type": "application",
+          "name": "cyclonedx-npm",
+          "group": "@cyclonedx",
+          "version": "4.2.1",
+          "author": "Jan Kowalleck",
+          "description": "Create CycloneDX Software Bill of Materials (SBOM) from NPM projects.",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "externalReferences": [
+            {
+              "url": "git+https://github.com/CycloneDX/cyclonedx-node-npm.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-node-npm#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-node-npm/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            },
+            {
+              "name": "cdx:npm:package:constraint:engine:npm",
+              "value": ">=9"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "cyclonedx-library",
+          "group": "@cyclonedx",
+          "version": "10.5.1",
+          "author": "Jan Kowalleck",
+          "description": "Core functionality of CycloneDX for JavaScript (Node.js or WebBrowser).",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "externalReferences": [
+            {
+              "url": "git+https://github.com/CycloneDX/cyclonedx-javascript-library.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-javascript-library#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-javascript-library/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "gts-frontend",
+      "version": "1.1.0-rc.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1",
+      "purl": "pkg:npm/gts-frontend@1.1.0-rc.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:private",
+          "value": "true"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": ""
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "inter",
+      "group": "@fontsource",
+      "version": "5.3.2",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@fontsource/inter@5.3.2",
+      "author": "Google Inc.",
+      "description": "Self-host the Inter font in a neatly bundled NPM package.",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40fontsource/inter@5.3.2",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/fontsource/font-files.git#fonts/google/inter",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://fontsource.org/fonts/inter",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/fontsource/font-files/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@fontsource/inter/-/inter-5.3.2.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@fontsource/inter"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vazirmatn",
+      "group": "@fontsource",
+      "version": "5.3.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@fontsource/vazirmatn@5.3.1",
+      "author": "Google Inc.",
+      "description": "Self-host the Vazirmatn font in a neatly bundled NPM package.",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40fontsource/vazirmatn@5.3.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/fontsource/font-files.git#fonts/google/vazirmatn",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://fontsource.org/fonts/vazirmatn",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/fontsource/font-files/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@fontsource/vazirmatn/-/vazirmatn-5.3.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@fontsource/vazirmatn"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "liquid-glass",
+      "group": "@glass-hq",
+      "version": "0.0.2",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@glass-hq/liquid-glass@0.0.2",
+      "description": "Liquid Glass materials and accessible React components for the web and Electron, built with vgpu and WGSL.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40glass-hq/liquid-glass@0.0.2",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/Glass-HQ/liquid-glass.git#packages/liquid-glass",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://liquid-glass.glassapp.dev",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/Glass-HQ/liquid-glass/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@glass-hq/liquid-glass/-/liquid-glass-0.0.2.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@glass-hq/liquid-glass"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "echarts",
+      "version": "5.6.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|echarts@5.6.0",
+      "description": "Apache ECharts is a powerful, interactive charting and data visualization library for browser",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/echarts@5.6.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/apache/echarts.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://echarts.apache.org",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/apache/echarts/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/echarts/-/echarts-5.6.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/echarts"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lucide-react",
+      "version": "1.94.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|lucide-react@1.94.0",
+      "author": "Eric Fennis",
+      "description": "A Lucide icon library package for React applications.",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/lucide-react@1.94.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/lucide-icons/lucide.git#packages/lucide-react",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://lucide.dev",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/lucide-icons/lucide/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.94.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/lucide-react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+      "description": "React package for working with the DOM.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/react-dom@19.3.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/react/react.git#packages/react-dom",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://react.dev/",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/react/react/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-router-dom",
+      "version": "7.18.8",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|react-router-dom@7.18.8",
+      "author": "Remix Software",
+      "description": "Declarative routing for React web applications",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/react-router-dom@7.18.8",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/remix-run/react-router.git#packages/react-router-dom",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/remix-run/react-router#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/remix-run/react-router/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/react-router-dom/-/react-router-dom-7.18.8.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=20.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-router-dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "version": "19.3.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|react@19.3.1",
+      "description": "React is a JavaScript library for building user interfaces.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/react@19.3.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/react/react.git#packages/react",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://react.dev/",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/react/react/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=0.10.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "group": "@base-ui",
+      "version": "1.10.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@base-ui/react@1.10.0",
+      "author": "MUI Team",
+      "description": "Base UI is a library of headless ('unstyled') React components and low-level hooks. You gain complete control over your app's CSS and accessibility features.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40base-ui/react@1.10.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/mui/base-ui.git#packages/react",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://base-ui.com",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/mui/base-ui/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@base-ui/react/-/react-1.10.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@base-ui/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "group": "@lisse",
+      "version": "0.7.3",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@lisse/core@0.7.3",
+      "description": "Framework-agnostic squircle path generation based on Figma's smoothing algorithm",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40lisse/core@0.7.3",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/JaceThings/Lisse.git#packages/core",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/JaceThings/Lisse#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/JaceThings/Lisse/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@lisse/core/-/core-0.7.3.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@lisse/core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|vgpu@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "Public VGPU API entrypoint scaffold for browser, Node, mock, scene, and client typing surfaces.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/vgpu@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/vgpu-api",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/vgpu/-/vgpu-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/vgpu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tslib",
+      "version": "2.3.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|tslib@2.3.0",
+      "author": "Microsoft Corp.",
+      "description": "Runtime library for TypeScript helper functions",
+      "licenses": [
+        {
+          "license": {
+            "id": "0BSD",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/tslib@2.3.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/Microsoft/tslib.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://www.typescriptlang.org/",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/Microsoft/TypeScript/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/tslib/-/tslib-2.3.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tslib"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zrender",
+      "version": "5.6.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|zrender@5.6.1",
+      "description": "A lightweight graphic library providing 2d draw for Apache ECharts",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/zrender@5.6.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/ecomfe/zrender.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/ecomfe/zrender#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/ecomfe/zrender/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/zrender/-/zrender-5.6.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/zrender"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "group": "@types",
+      "version": "19.3.4",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+      "description": "TypeScript definitions for react",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40types/react@19.3.4",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git#types/react",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@types/react/-/react-19.3.4.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@types/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scheduler",
+      "version": "0.28.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|scheduler@0.28.0",
+      "description": "Cooperative scheduler for the browser environment.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/scheduler@0.28.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/react/react.git#packages/scheduler",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://react.dev/",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/react/react/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/scheduler"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-router",
+      "version": "7.18.8",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|react-router@7.18.8",
+      "author": "Remix Software",
+      "description": "Declarative routing for React",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/react-router@7.18.8",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/remix-run/react-router.git#packages/react-router",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/remix-run/react-router#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/remix-run/react-router/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/react-router/-/react-router-7.18.8.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=20.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-router"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "runtime",
+      "group": "@babel",
+      "version": "8.1.8",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@babel/runtime@8.1.8",
+      "author": "The Babel Team",
+      "description": "babel's modular runtime helpers",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40babel/runtime@8.1.8",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/babel/babel.git#packages/babel-runtime",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://babel.dev/docs/en/next/babel-runtime",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/babel/babel/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@babel/runtime/-/runtime-8.1.8.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@babel/runtime"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "utils",
+      "group": "@base-ui",
+      "version": "0.6.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@base-ui/utils@0.6.0",
+      "author": "MUI Team",
+      "description": "A collection of React utility functions for Base UI.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40base-ui/utils@0.6.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/mui/base-ui.git#packages/utils",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/mui/base-ui#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/mui/base-ui/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@base-ui/utils/-/utils-0.6.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@base-ui/utils"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "group": "@floating-ui",
+      "version": "2.1.10",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@floating-ui/react-dom@2.1.10",
+      "author": "atomiks",
+      "description": "Floating UI for React DOM",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40floating-ui/react-dom@2.1.10",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/floating-ui/floating-ui.git#packages/react-dom",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://floating-ui.com/docs/react-dom",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/floating-ui/floating-ui",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.10.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@floating-ui/react-dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "utils",
+      "group": "@floating-ui",
+      "version": "0.2.13",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13",
+      "author": "atomiks",
+      "description": "Utilities for Floating UI",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40floating-ui/utils@0.2.13",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/floating-ui/floating-ui.git#packages/utils",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://floating-ui.com",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/floating-ui/floating-ui",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.13.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@floating-ui/utils"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "use-sync-external-store",
+      "version": "1.7.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|use-sync-external-store@1.7.0",
+      "description": "Backwards compatible shim for React's useSyncExternalStore. Works with any React that supports hooks.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/use-sync-external-store@1.7.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/react/react.git#packages/use-sync-external-store",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/react/react#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/react/react/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.7.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/use-sync-external-store"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "server",
+      "group": "@modelcontextprotocol",
+      "version": "2.6.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/server@2.6.0",
+      "author": "Anthropic, PBC",
+      "description": "Model Context Protocol implementation for TypeScript - Server package",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40modelcontextprotocol/server@2.6.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/modelcontextprotocol/typescript-sdk.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://modelcontextprotocol.io",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/modelcontextprotocol/typescript-sdk/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@modelcontextprotocol/server/-/server-2.6.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=20"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@modelcontextprotocol/server"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "adapter-mock",
+      "group": "@vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@vgpu/adapter-mock@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "Mock GPU adapter for testing vgpu code without real WebGPU hardware.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vgpu/adapter-mock@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/adapter-mock",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@vgpu/adapter-mock/-/adapter-mock-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@vgpu/adapter-mock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "adapter-node",
+      "group": "@vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@vgpu/adapter-node@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "Node.js GPU adapter for vgpu, using Dawn-based WebGPU bindings.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vgpu/adapter-node@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/adapter-node",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@vgpu/adapter-node/-/adapter-node-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@vgpu/adapter-node"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "group": "@vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@vgpu/core@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "Core WebGPU runtime primitives (device, buffer, texture, shader, queue) for vgpu.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vgpu/core@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/core",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@vgpu/core/-/core-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@vgpu/core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wgsl-std",
+      "group": "@vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@vgpu/wgsl-std@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "Pure WGSL utility snippets for vgpu shaders.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vgpu/wgsl-std@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/wgsl-std",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@vgpu/wgsl-std/-/wgsl-std-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@vgpu/wgsl-std"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wgsl",
+      "group": "@vgpu",
+      "version": "0.5.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@vgpu/wgsl@0.5.0",
+      "author": "Matias Gonzalez",
+      "description": "WGSL shader compilation, runtime resolution, and webpack/vite loaders for vgpu.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vgpu/wgsl@0.5.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel-labs/vgpu.git#packages/wgsl",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://vgpu.sh",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel-labs/vgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@vgpu/wgsl/-/wgsl-0.5.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@vgpu/wgsl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types",
+      "group": "@webgpu",
+      "version": "0.1.74",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@webgpu/types@0.1.74",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40webgpu/types@0.1.74",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/gpuweb/types.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/gpuweb/types",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/gpuweb/types/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@webgpu/types"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pixelmatch",
+      "version": "7.2.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|pixelmatch@7.2.0",
+      "author": "Volodymyr Agafonkin",
+      "description": "The smallest and fastest pixel-level image comparison library.",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/pixelmatch@7.2.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/mapbox/pixelmatch.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/mapbox/pixelmatch#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/mapbox/pixelmatch/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/pixelmatch/-/pixelmatch-7.2.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pixelmatch"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pngjs",
+      "version": "7.0.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|pngjs@7.0.0",
+      "description": "PNG encoder/decoder in pure JS, supporting any bit size & interlace, async & sync with full test suite.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/pngjs@7.0.0",
+      "externalReferences": [
+        {
+          "url": "git://github.com/pngjs/pngjs.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/lukeapage/pngjs",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/pngjs/pngjs/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=14.19.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pngjs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wgpu-matrix",
+      "version": "3.4.3",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|wgpu-matrix@3.4.3",
+      "author": "Gregg Tavares",
+      "description": "fast matrix math library for WebGPU",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/wgpu-matrix@3.4.3",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/greggman/wgpu-matrix.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/greggman/wgpu-matrix#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/greggman/wgpu-matrix/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/wgpu-matrix/-/wgpu-matrix-3.4.3.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/wgpu-matrix"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.6.7",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|zod@4.6.7",
+      "author": "Colin McDonnell",
+      "description": "TypeScript-first schema declaration and validation library with static type inference",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/zod@4.6.7",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/colinhacks/zod.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://zod.dev",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/colinhacks/zod/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/zod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "csstype",
+      "version": "3.2.4",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|csstype@3.2.4",
+      "author": "Fredrik Nicol",
+      "description": "Strict TypeScript and Flow types for style based on MDN data",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/csstype@3.2.4",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/frenic/csstype.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/frenic/csstype#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/frenic/csstype/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/csstype"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cookie",
+      "version": "1.1.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|cookie@1.1.1",
+      "author": "Roman Shtylman",
+      "description": "HTTP server cookie parsing and serialization",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/cookie@1.1.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/jshttp/cookie.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/jshttp/cookie#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/jshttp/cookie/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/cookie/-/cookie-1.1.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/cookie"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "set-cookie-parser",
+      "version": "2.7.3",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|set-cookie-parser@2.7.3",
+      "author": "Nathan Friedly",
+      "description": "Parses set-cookie headers into objects",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/set-cookie-parser@2.7.3",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/nfriedly/set-cookie-parser.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/nfriedly/set-cookie-parser",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/nfriedly/set-cookie-parser/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/set-cookie-parser/-/set-cookie-parser-2.7.3.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/set-cookie-parser"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "reselect",
+      "version": "5.4.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|reselect@5.4.0",
+      "description": "Selectors for Redux.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/reselect@5.4.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/reduxjs/reselect.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/reduxjs/reselect#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/reduxjs/reselect/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/reselect/-/reselect-5.4.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/reselect"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dom",
+      "group": "@floating-ui",
+      "version": "1.8.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@floating-ui/dom@1.8.1",
+      "author": "atomiks",
+      "description": "Floating UI for the web",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40floating-ui/dom@1.8.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/floating-ui/floating-ui.git#packages/dom",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://floating-ui.com",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/floating-ui/floating-ui",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@floating-ui/dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "group": "@modelcontextprotocol",
+      "version": "2.6.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/core@2.6.0",
+      "author": "Anthropic, PBC",
+      "description": "Model Context Protocol for TypeScript — public Zod schemas (spec + OAuth/OpenID)",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40modelcontextprotocol/core@2.6.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/modelcontextprotocol/typescript-sdk.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://modelcontextprotocol.io",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/modelcontextprotocol/typescript-sdk/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@modelcontextprotocol/core/-/core-2.6.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=20"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@modelcontextprotocol/core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "api",
+      "group": "@opentelemetry",
+      "version": "1.9.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@opentelemetry/api@1.9.1",
+      "author": "OpenTelemetry Authors",
+      "description": "Public API for OpenTelemetry",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40opentelemetry/api@1.9.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/open-telemetry/opentelemetry-js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/open-telemetry/opentelemetry-js/tree/main/api",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/open-telemetry/opentelemetry-js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@opentelemetry/api/-/api-1.9.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=8.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@opentelemetry/api"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "webgpu",
+      "version": "0.4.0",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|webgpu@0.4.0",
+      "description": "WebGPU for node",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/webgpu@0.4.0",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/dawn-gpu/node-webgpu.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/dawn-gpu/node-webgpu#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/dawn-gpu/node-webgpu/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/webgpu/-/webgpu-0.4.0.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/webgpu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "group": "@floating-ui",
+      "version": "1.8.1",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|@floating-ui/core@1.8.1",
+      "author": "atomiks",
+      "description": "Positioning library for floating elements: tooltips, popovers, dropdowns, and more",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40floating-ui/core@1.8.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/floating-ui/floating-ui.git#packages/core",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://floating-ui.com",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/floating-ui/floating-ui",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.1.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@floating-ui/core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.4.3",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|debug@4.4.3",
+      "author": "Josh Junon",
+      "description": "Lightweight debugging utility for Node.js and the browser",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/debug@4.4.3",
+      "externalReferences": [
+        {
+          "url": "git://github.com/debug-js/debug.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/debug-js/debug#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/debug-js/debug/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=6.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/debug"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.3",
+      "bom-ref": "gts-frontend@1.1.0-rc.1|ms@2.1.3",
+      "description": "Tiny millisecond conversion utility",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ms@2.1.3",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/vercel/ms.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/vercel/ms#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/vercel/ms/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+          "type": "distribution",
+          "comment": "as detected from npm-ls property \"resolved\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/ms"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "gts-frontend@1.1.0-rc.1",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@fontsource/inter@5.3.2",
+        "gts-frontend@1.1.0-rc.1|@fontsource/vazirmatn@5.3.1",
+        "gts-frontend@1.1.0-rc.1|@glass-hq/liquid-glass@0.0.2",
+        "gts-frontend@1.1.0-rc.1|echarts@5.6.0",
+        "gts-frontend@1.1.0-rc.1|lucide-react@1.94.0",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react-router-dom@7.18.8",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@fontsource/inter@5.3.2"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@fontsource/vazirmatn@5.3.1"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@glass-hq/liquid-glass@0.0.2",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@base-ui/react@1.10.0",
+        "gts-frontend@1.1.0-rc.1|@lisse/core@0.7.3",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1",
+        "gts-frontend@1.1.0-rc.1|vgpu@0.5.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|echarts@5.6.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|tslib@2.3.0",
+        "gts-frontend@1.1.0-rc.1|zrender@5.6.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|lucide-react@1.94.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|react@19.3.1",
+        "gts-frontend@1.1.0-rc.1|scheduler@0.28.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|react-router-dom@7.18.8",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react-router@7.18.8",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|react@19.3.1"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@base-ui/react@1.10.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@babel/runtime@8.1.8",
+        "gts-frontend@1.1.0-rc.1|@base-ui/utils@0.6.0",
+        "gts-frontend@1.1.0-rc.1|@floating-ui/react-dom@2.1.10",
+        "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13",
+        "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1",
+        "gts-frontend@1.1.0-rc.1|use-sync-external-store@1.7.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@lisse/core@0.7.3"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|vgpu@0.5.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/server@2.6.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/adapter-mock@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/adapter-node@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/core@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/wgsl-std@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/wgsl@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@webgpu/types@0.1.74",
+        "gts-frontend@1.1.0-rc.1|pixelmatch@7.2.0",
+        "gts-frontend@1.1.0-rc.1|pngjs@7.0.0",
+        "gts-frontend@1.1.0-rc.1|wgpu-matrix@3.4.3",
+        "gts-frontend@1.1.0-rc.1|zod@4.6.7"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|tslib@2.3.0"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|zrender@5.6.1",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|tslib@2.3.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|csstype@3.2.4"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|scheduler@0.28.0"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|react-router@7.18.8",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+        "gts-frontend@1.1.0-rc.1|cookie@1.1.1",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1",
+        "gts-frontend@1.1.0-rc.1|set-cookie-parser@2.7.3"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@babel/runtime@8.1.8"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@base-ui/utils@0.6.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@babel/runtime@8.1.8",
+        "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13",
+        "gts-frontend@1.1.0-rc.1|@types/react@19.3.4",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1",
+        "gts-frontend@1.1.0-rc.1|reselect@5.4.0",
+        "gts-frontend@1.1.0-rc.1|use-sync-external-store@1.7.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@floating-ui/react-dom@2.1.10",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@floating-ui/dom@1.8.1",
+        "gts-frontend@1.1.0-rc.1|react-dom@19.3.1",
+        "gts-frontend@1.1.0-rc.1|react@19.3.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|use-sync-external-store@1.7.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|react@19.3.1"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/server@2.6.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/core@2.6.0",
+        "gts-frontend@1.1.0-rc.1|@opentelemetry/api@1.9.1",
+        "gts-frontend@1.1.0-rc.1|zod@4.6.7"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@vgpu/adapter-mock@0.5.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@vgpu/core@0.5.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@vgpu/adapter-node@0.5.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@vgpu/core@0.5.0",
+        "gts-frontend@1.1.0-rc.1|webgpu@0.4.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@vgpu/core@0.5.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@vgpu/wgsl@0.5.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@vgpu/wgsl-std@0.5.0"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@vgpu/wgsl@0.5.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@vgpu/adapter-node@0.5.0",
+        "gts-frontend@1.1.0-rc.1|@vgpu/wgsl-std@0.5.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@webgpu/types@0.1.74"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|pixelmatch@7.2.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|pngjs@7.0.0"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|pngjs@7.0.0"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|wgpu-matrix@3.4.3"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|zod@4.6.7"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|csstype@3.2.4"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|cookie@1.1.1"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|set-cookie-parser@2.7.3"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|reselect@5.4.0"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@floating-ui/dom@1.8.1",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@floating-ui/core@1.8.1",
+        "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@modelcontextprotocol/core@2.6.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|zod@4.6.7"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@opentelemetry/api@1.9.1"
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|webgpu@0.4.0",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@webgpu/types@0.1.74",
+        "gts-frontend@1.1.0-rc.1|debug@4.4.3"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|@floating-ui/core@1.8.1",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|@floating-ui/utils@0.2.13"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|debug@4.4.3",
+      "dependsOn": [
+        "gts-frontend@1.1.0-rc.1|ms@2.1.3"
+      ]
+    },
+    {
+      "ref": "gts-frontend@1.1.0-rc.1|ms@2.1.3"
+    }
+  ]
+}

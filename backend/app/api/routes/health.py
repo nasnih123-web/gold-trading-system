@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import __version__
 from app.core.safety import PHASE, trading_lock_status
-from app.core.security import require_local_token
+from app.core.security import require_admin, require_local_token
 from app.database.session import database_status, get_session
 from app.schemas.contracts import ComponentHealth, SystemHealth, TradingLock
 
@@ -18,6 +18,32 @@ router = APIRouter(prefix="/health", tags=["health"])
 def live() -> dict[str, str]:
     """Unauthenticated liveness probe used by the desktop shell supervisor."""
     return {"status": "ok"}
+
+
+@router.get("/ready")
+def ready() -> dict[str, str]:
+    """Unauthenticated readiness probe (container health check / reverse proxy): database reachable and the schema
+    revision. Reveals nothing else."""
+    from fastapi import HTTPException
+    from sqlalchemy import text
+
+    from app.database.session import get_engine
+
+    try:
+        with get_engine().connect() as conn:
+            rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except Exception as exc:  # noqa: BLE001 - report not-ready, never crash
+        raise HTTPException(503, {"status": "not_ready", "detail": type(exc).__name__}) from exc
+    return {"status": "ready", "schema": str(rev)}
+
+
+@router.get("/metrics", dependencies=[Depends(require_local_token), Depends(require_admin)])
+def metrics() -> dict:
+    """In-process counters of this worker (requests by status class, TLS refusals, unhandled errors, latency sum).
+    Admin only. For a multi-worker deployment scrape each worker or use the reverse-proxy metrics."""
+    from app.core.http import METRICS
+
+    return dict(METRICS)
 
 
 @router.get("/system", response_model=SystemHealth, dependencies=[Depends(require_local_token)])

@@ -1,0 +1,6 @@
+# grep: no API route references a broker adapter / order-routing call (Increment 8)
+$ grep -rnE 'ExecutionCoordinator|SimulatorBroker|order_send|\.submit\(' backend/app/api
+(no matches)
+
+$ grep -n 'REAL_ADAPTERS' backend/app/services/live_gate.py
+36:REAL_ADAPTERS: tuple[type[BrokerAdapter], ...] = ()

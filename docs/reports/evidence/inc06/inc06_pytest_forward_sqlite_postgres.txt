@@ -1,0 +1,24 @@
+tests/test_inc06_forward.py::test_metrics_match_hand_computed_example PASSED
+tests/test_inc06_forward.py::test_metrics_edge_cases PASSED             
+tests/test_inc06_forward.py::test_replay_end_to_end_labelled_traceable_and_through_risk_engine PASSED
+tests/test_inc06_forward.py::test_replay_trades_match_the_backtest_engine_on_the_same_data PASSED
+tests/test_inc06_forward.py::test_no_lookahead_decisions_do_not_change_when_future_bars_are_removed PASSED
+tests/test_inc06_forward.py::test_restart_resumes_from_cursor_without_duplicates PASSED
+tests/test_inc06_forward.py::test_crash_between_order_and_trade_record_replays_the_same_order PASSED
+tests/test_inc06_forward.py::test_duplicate_decision_for_the_same_bar_is_refused_by_the_database PASSED
+tests/test_inc06_forward.py::test_concurrent_steps_do_not_duplicate_decisions_or_orders PASSED
+tests/test_inc06_forward.py::test_tampering_is_detected_and_definition_change_stops_the_run PASSED
+tests/test_inc06_forward.py::test_replay_account_is_sandboxed PASSED    
+tests/test_inc06_forward.py::test_validation_and_compare_side_by_side PASSED
+tests/test_inc06_forward.py::test_live_decides_only_on_fresh_closed_bars_and_fills_on_same_provenance PASSED
+tests/test_inc06_forward.py::test_live_refuses_demo_data_and_fills_on_other_sources PASSED
+tests/test_inc06_postgres.py::test_crash_between_order_and_trade_record_replays_the_same_order PASSED
+tests/test_inc06_postgres.py::test_duplicate_decision_for_the_same_bar_is_refused_by_the_database PASSED
+tests/test_inc06_postgres.py::test_live_decides_only_on_fresh_closed_bars_and_fills_on_same_provenance PASSED
+tests/test_inc06_postgres.py::test_live_refuses_demo_data_and_fills_on_other_sources PASSED
+tests/test_inc06_postgres.py::test_replay_end_to_end_labelled_traceable_and_through_risk_engine PASSED
+tests/test_inc06_postgres.py::test_restart_resumes_from_cursor_without_duplicates PASSED
+tests/test_inc06_postgres.py::test_tampering_is_detected_and_definition_change_stops_the_run PASSED
+tests/test_inc06_postgres.py::test_validation_and_compare_side_by_side PASSED
+tests/test_inc06_postgres.py::test_concurrent_steps_on_postgres PASSED  
+======================== 23 passed, 1 warning in 55.27s ========================

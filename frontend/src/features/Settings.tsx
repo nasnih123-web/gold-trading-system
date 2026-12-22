@@ -8,9 +8,12 @@ import { useGlass } from "@/design-system/glass";
 import { useApi } from "@/hooks/useApi";
 import { useBackend } from "@/hooks/useBackend";
 import { apiDelete, apiPost, apiPut, type ConnectorRow, type LiveStatus } from "@/services/api";
+import { Mt5HealthPanel, type Mt5Health } from "./Mt5Health";
+import { LiveGateSection } from "./LiveGate";
+import { SessionsSection } from "./SecuritySessions";
 
 const TABS = ["general", "appearance", "language", "desktop", "web", "accounts", "mt5", "data", "ai", "telegram", "risk", "notifications", "security", "privacy", "about"] as const;
-interface AllSettings { mt5: { enabled: boolean; login: string | null; server: string | null; terminal_path: string | null } | null; telegram: { enabled: boolean; chat_id: string | null; categories: string[] } | null;
+interface AllSettings { mt5: { enabled: boolean; login: string | null; server: string | null; terminal_path: string | null; symbol_map?: Record<string, string>; symbol_suffix?: string | null; stale_after_seconds?: number } | null; telegram: { enabled: boolean; chat_id: string | null; categories: string[] } | null;
   ai: { order: string[]; models: Record<string, string>; timeout_s: number; monthly_request_limit: number | null } | null; live_trading_enabled: boolean | null; secrets: Record<string, boolean> }
 interface UserRow { id: string; email: string; display_name: string; role: string; is_active: boolean; has_password: boolean }
 
@@ -42,14 +45,16 @@ export default function Settings() {
   const authSt = useApi<{ mode: string }>(on ? "/auth/status" : null);
   const users = useApi<UserRow[]>(on ? "/auth/users" : null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("appearance");
-  const [mt5, setMt5] = useState({ enabled: false, login: "", server: "", terminal_path: "" });
+  const [mt5, setMt5] = useState({ enabled: false, login: "", server: "", terminal_path: "", symbol_map: "", symbol_suffix: "", stale_after_seconds: "30" });
+  const mt5h = useApi<Mt5Health>(on && tab === "mt5" ? "/settings/mt5/health" : null);
   const [tg, setTg] = useState({ enabled: false, chat_id: "", categories: ["SIGNAL", "POSITION", "RISK", "EMERGENCY", "SYSTEM"] as string[] });
   const [ai, setAi] = useState({ order: "openrouter,groq", openrouter: "", groq: "", limit: "" });
   const [phrase, setPhrase] = useState("");
   const [nu, setNu] = useState({ email: "", display_name: "", password: "", role: "viewer" });
   useEffect(() => {
     const d = all.data; if (!d) return;
-    if (d.mt5) setMt5({ enabled: d.mt5.enabled, login: d.mt5.login ?? "", server: d.mt5.server ?? "", terminal_path: d.mt5.terminal_path ?? "" });
+    if (d.mt5) setMt5({ enabled: d.mt5.enabled, login: d.mt5.login ?? "", server: d.mt5.server ?? "", terminal_path: d.mt5.terminal_path ?? "",
+      symbol_map: Object.entries(d.mt5.symbol_map ?? {}).map(([k, v]) => `${k}=${v}`).join(", "), symbol_suffix: d.mt5.symbol_suffix ?? "", stale_after_seconds: String(d.mt5.stale_after_seconds ?? 30) });
     if (d.telegram) setTg({ enabled: d.telegram.enabled, chat_id: d.telegram.chat_id ?? "", categories: d.telegram.categories });
     if (d.ai) setAi({ order: d.ai.order.join(","), openrouter: d.ai.models.openrouter ?? "", groq: d.ai.models.groq ?? "", limit: d.ai.monthly_request_limit ? String(d.ai.monthly_request_limit) : "" });
   }, [all.data]);
@@ -90,7 +95,15 @@ export default function Settings() {
               <Field label="Server">{(id) => <input id={id} dir="ltr" className={inputCls} value={mt5.server} onChange={(e) => setMt5({ ...mt5, server: e.target.value })} />}</Field>
               <Field label={L("Terminal path (optional)", "مسیر ترمینال (اختیاری)")}>{(id) => <input id={id} dir="ltr" className={inputCls} value={mt5.terminal_path} onChange={(e) => setMt5({ ...mt5, terminal_path: e.target.value })} />}</Field>
             </div>
-            <Button variant="primary" disabledReason={!on ? "offline" : undefined} onClick={() => put("/settings/mt5", { ...mt5, login: mt5.login || null, server: mt5.server || null, terminal_path: mt5.terminal_path || null }, L("MT5 settings saved", "تنظیمات MT5 ذخیره شد"))}>{L("Save MT5 settings", "ذخیره تنظیمات MT5")}</Button>
+            <div className="grid gap-3 pb-3 sm:grid-cols-3">
+              <Field label={L("Symbol mapping (GTS=broker, comma separated)", "نگاشت نماد (GTS=بروکر، با کاما)")}>{(id) => <input id={id} dir="ltr" className={inputCls} placeholder="XAUUSD=XAUUSD.m" value={mt5.symbol_map} onChange={(e) => setMt5({ ...mt5, symbol_map: e.target.value })} />}</Field>
+              <Field label={L("Symbol suffix (optional)", "پسوند نماد (اختیاری)")}>{(id) => <input id={id} dir="ltr" className={inputCls} placeholder=".m" value={mt5.symbol_suffix} onChange={(e) => setMt5({ ...mt5, symbol_suffix: e.target.value })} />}</Field>
+              <Field label={L("Re-validate after (s)", "اعتبارسنجی مجدد پس از (ثانیه)")}>{(id) => <input id={id} dir="ltr" className={inputCls} value={mt5.stale_after_seconds} onChange={(e) => setMt5({ ...mt5, stale_after_seconds: e.target.value.replace(/\D/g, "") })} />}</Field>
+            </div>
+            <Button variant="primary" disabledReason={!on ? "offline" : undefined} onClick={() => put("/settings/mt5", { enabled: mt5.enabled, login: mt5.login || null, server: mt5.server || null, terminal_path: mt5.terminal_path || null,
+              symbol_map: Object.fromEntries(mt5.symbol_map.split(",").map((x) => x.split("=").map((y) => y.trim())).filter((p) => p.length === 2 && p[0] && p[1])),
+              symbol_suffix: mt5.symbol_suffix || null, stale_after_seconds: Number(mt5.stale_after_seconds) || 30 }, L("MT5 settings saved", "تنظیمات MT5 ذخیره شد"))}>{L("Save MT5 settings", "ذخیره تنظیمات MT5")}</Button>
+            <Mt5HealthPanel h={mt5h.data} onRefresh={mt5h.reload} />
             <SecretRow name="mt5_password" label={L("MT5 password (keychain)", "رمز MT5 (Keychain)")} configured={!!sec.mt5_password} onDone={reload} /></>}
           {tab === "data" && <>{offline}
             <Row label={L("Iranian market data provider", "منبع داده بازار ایران")} hint={conn("iran_market_data")?.detail ?? undefined}><Badge>{conn("iran_market_data")?.status ?? "—"}</Badge></Row>
@@ -128,11 +141,15 @@ export default function Settings() {
               <Button variant="danger" disabledReason={phrase !== "ENABLE LIVE TRADING" ? L("Type the phrase exactly", "عبارت را دقیق تایپ کنید") : undefined} onClick={() => put("/settings/live-trading", { enabled: true, phrase }, L("Live trading requested (still locked in this build)", "معامله واقعی درخواست شد (در این نسخه همچنان قفل)"))}>{L("Request live", "درخواست واقعی")}</Button>
               <Button onClick={() => put("/settings/live-trading", { enabled: false }, L("Live trading OFF", "معامله واقعی خاموش شد"))}>{L("Turn OFF", "خاموش")}</Button>
             </div>
+            <LiveGateSection on={on && tab === "security"} />
+            <SessionsSection on={on && tab === "security"} mode={authSt.data?.mode ?? "token"} />
             <Row label={L("Local API token", "توکن API محلی")} hint={L("Generated per launch by the desktop shell", "در هر اجرا توسط پوسته دسکتاپ تولید می‌شود")}><Badge tone="pos">active</Badge></Row>
             <Row label={L("API bind address", "آدرس اتصال API")}><span className="num">127.0.0.1</span></Row>
             <Row label={L("Imported code execution", "اجرای کد وارداتی")}><Badge tone="neg">blocked</Badge></Row>
             <div className="mt-3 text-[13px] font-semibold">{L("Web panel users (local accounts)", "کاربران پنل وب (حساب‌های محلی)")}</div>
-            <ul className="mt-1 grid gap-1 text-[12.5px]">{(users.data ?? []).map((u) => <li key={u.id} className="flex justify-between rounded-lg bg-surface-2 px-3 py-1.5"><span>{u.email}</span><span><Badge>{u.role}</Badge> {u.has_password ? "" : <Badge tone="warn">{L("no password", "بدون رمز")}</Badge>}</span></li>)}</ul>
+            <ul className="mt-1 grid gap-1 text-[12.5px]">{(users.data ?? []).map((u) => <li key={u.id} className="flex justify-between rounded-lg bg-surface-2 px-3 py-1.5"><span>{u.email}</span><span className="flex flex-wrap items-center gap-1"><Badge>{u.role}</Badge> {u.has_password ? "" : <Badge tone="warn">{L("no password", "بدون رمز")}</Badge>}{!u.is_active && <Badge tone="neg">{L("disabled", "غیرفعال")}</Badge>}
+              {u.role !== "owner" && <Button size="sm" variant="ghost" onClick={async () => { try { await apiPut(`/auth/users/${u.id}`, { is_active: !u.is_active }); users.reload(); toast({ kind: "success", title: u.is_active ? L("User disabled; sessions revoked", "کاربر غیرفعال و نشست‌ها لغو شد") : L("User enabled", "کاربر فعال شد") }); } catch (e) { toast({ kind: "warn", title: L("Refused", "رد شد"), body: (e as Error).message }); } }}>{u.is_active ? L("Disable", "غیرفعال") : L("Enable", "فعال")}</Button>}
+              <Button size="sm" variant="ghost" onClick={async () => { try { const r = await apiPost<{ revoked: number }>(`/auth/users/${u.id}/revoke-sessions`, {}); toast({ kind: "success", title: L(`${r.revoked} session(s) revoked`, `${r.revoked} نشست لغو شد`) }); } catch (e) { toast({ kind: "warn", title: L("Refused", "رد شد"), body: (e as Error).message }); } }}>{L("Revoke sessions", "لغو نشست‌ها")}</Button></span></li>)}</ul>
             <div className="mt-2 grid gap-2 sm:grid-cols-4">
               <input aria-label="email" placeholder="email" dir="ltr" className={inputCls} value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
               <input aria-label="name" placeholder={L("name", "نام")} className={inputCls} value={nu.display_name} onChange={(e) => setNu({ ...nu, display_name: e.target.value })} />
@@ -141,7 +158,7 @@ export default function Settings() {
             </div>
             <div className="mt-2"><Button size="sm" disabledReason={!nu.email || nu.password.length < 10 || !nu.display_name ? L("Email, name and a 10+ character password", "ایمیل، نام و رمز ۱۰+ کاراکتری") : undefined} onClick={async () => { try { await apiPost("/auth/users", nu); setNu({ email: "", display_name: "", password: "", role: "viewer" }); users.reload(); toast({ kind: "success", title: L("User created", "کاربر ایجاد شد") }); } catch (e) { toast({ kind: "warn", title: L("Not created", "ایجاد نشد"), body: (e as Error).message }); } }}>{L("Add user", "افزودن کاربر")}</Button></div></>}
           {tab === "privacy" && <Notice>{L("No telemetry. Outbound connections happen only to services you configure (AI provider, Telegram, MT5 terminal). Secrets stay in the OS keychain.", "بدون ارسال داده تحلیلی. اتصال خروجی فقط به سرویس‌هایی که پیکربندی می‌کنید (ارائه‌دهنده AI، تلگرام، ترمینال MT5) برقرار می‌شود. اسرار در Keychain سیستم‌عامل می‌مانند.")}</Notice>}
-          {tab === "about" && <dl className="grid grid-cols-[160px_1fr] gap-y-2 text-[13px]"><dt className="text-fg-3">Version</dt><dd className="num">{be.health?.version ?? "1.0.0"}</dd><dt className="text-fg-3">UI</dt><dd>React 19 · Vite · Tailwind 4 · ECharts 5</dd><dt className="text-fg-3">Glass</dt><dd>@glass-hq/liquid-glass 0.0.2 (MIT)</dd><dt className="text-fg-3">Fonts</dt><dd>Vazirmatn (OFL-1.1), Inter (OFL-1.1)</dd><dt className="text-fg-3">{L("Disclaimer", "سلب مسئولیت")}</dt><dd>{L("Not financial advice. Live trading is off.", "توصیه مالی نیست. معامله واقعی خاموش است.")}</dd></dl>}
+          {tab === "about" && <dl className="grid grid-cols-[160px_1fr] gap-y-2 text-[13px]"><dt className="text-fg-3">Version</dt><dd className="num">{be.health?.version ?? "—"}</dd><dt className="text-fg-3">UI</dt><dd>React 19 · Vite · Tailwind 4 · ECharts 5</dd><dt className="text-fg-3">Glass</dt><dd>@glass-hq/liquid-glass 0.0.2 (MIT)</dd><dt className="text-fg-3">Fonts</dt><dd>Vazirmatn (OFL-1.1), Inter (OFL-1.1)</dd><dt className="text-fg-3">{L("Disclaimer", "سلب مسئولیت")}</dt><dd>{L("Not financial advice. Live trading is off.", "توصیه مالی نیست. معامله واقعی خاموش است.")}</dd></dl>}
         </Card>
       </div>
     </div>

@@ -1,0 +1,44 @@
+
+ RUN  v5.1.2 /workspace/work/gts/gold-trading-system/frontend
+
+stderr | tests/app.test.tsx > app shell > Ctrl+K opens the command palette, which offers no trading actions
+The current testing environment is not configured to support act(...)
+
+stderr | tests/app.test.tsx > app shell > Ctrl+K opens the command palette, which offers no trading actions
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/app.test.tsx (26 tests) 6368ms
+   ✓ app shell (22)
+     ✓ renders route /markets without crashing and with a heading 336ms
+     ✓ renders route /chart without crashing and with a heading 348ms
+     ✓ renders route /desk without crashing and with a heading 341ms
+     ✓ renders route /trades without crashing and with a heading 329ms
+     ✓ renders route /strategies without crashing and with a heading 335ms
+     ✓ renders route /builder without crashing and with a heading 329ms
+     ✓ renders route /backtest without crashing and with a heading 330ms
+     ✓ renders route /ai without crashing and with a heading 358ms
+     ✓ renders route /accounts without crashing and with a heading 332ms
+     ✓ renders route /funds without crashing and with a heading 357ms
+     ✓ renders route /news without crashing and with a heading 331ms
+     ✓ renders route /analytics without crashing and with a heading 330ms
+     ✓ renders route /risk without crashing and with a heading 331ms
+     ✓ renders route /notifications without crashing and with a heading 331ms
+     ✓ renders route /health without crashing and with a heading 333ms
+     ✓ renders route /settings without crashing and with a heading 326ms
+ ✓ tests/risk-drawdown.test.tsx (2 tests) 388ms
+   ✓ Risk page drawdown panel (2)
+     ✓ shows a halted account with reason, drawdown vs limit and gated resume 368ms
+ ✓ tests/ui.test.tsx (2 tests) 175ms
+ ✓ tests/contrast.test.ts (20 tests) 20ms
+ ✓ tests/rules-form.test.ts (4 tests) 9ms
+
+ Test Files  5 passed (5)
+      Tests  54 passed (54)
+   Start at  06:37:54
+   Duration  32.22s (environment 46%, tests 22%, import 21%, setup 9%, transform 1%)
+
+Environment  jsdom was created 5 times · 14.31s total, 46% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+rc=0

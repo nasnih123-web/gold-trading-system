@@ -1,0 +1,2 @@
+# Build-only tool for the Windows sidecar (not shipped as a dependency of the app)
+pyinstaller>=6.10

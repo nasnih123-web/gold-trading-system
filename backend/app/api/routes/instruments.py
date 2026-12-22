@@ -56,6 +56,7 @@ SPEC_FIELDS = (
     "commission_per_lot_side",
 )
 UNIT_FIELDS = ("grams_per_unit", "purity")
+SWAP_FIELDS = ("swap_long", "swap_short")  # may be negative (a cost); per 1.0 volume per night
 SYMBOLS = {i[0] for i in demo_data.INSTRUMENTS}
 DEFAULT_UNIT = {"GOLD_18K": "GRAM", "MELTED_GOLD": "MESGHAL", "COIN": "COIN"}  # suggestion only, owner decides
 CATEGORY = {i[0]: i[4] for i in demo_data.INSTRUMENTS}
@@ -78,6 +79,8 @@ class SpecIn(BaseModel):
     margin_rate: Annotated[Decimal | None, Field(default=None, ge=0, le=1)] = None
     spread: NonNeg = None
     commission_per_lot_side: NonNeg = None
+    swap_long: Decimal | None = None
+    swap_short: Decimal | None = None
     confirm_verified: bool = False
     source: str | None = Field(default=None, max_length=500)
 
@@ -107,7 +110,7 @@ def to_spec(row: ContractSpec | None, db: Session | None = None) -> Spec:
         return Spec()
     fx = fx_rate_for(db, row.user_id, row.tick_value_currency, row.account_currency) if db is not None else None
     return Spec(
-        **{f: getattr(row, f) for f in SPEC_FIELDS},
+        **{f: getattr(row, f) for f in SPEC_FIELDS + SWAP_FIELDS},
         verified=row.verification in ("USER_VERIFIED", "PROVIDER_VERIFIED"),
         verification=row.verification,
         unit=row.unit or "LOT",
@@ -134,7 +137,8 @@ def _out(symbol: str, row: ContractSpec | None, db: Session | None = None, profi
         "tick_value_currency": row.tick_value_currency if row else None,
         "unit": row.unit if row else DEFAULT_UNIT.get(CATEGORY.get(symbol, ""), "LOT"),
         "unit_is_saved": row is not None,
-        **{f: (dec_str(getattr(row, f)) if row is not None and getattr(row, f) is not None else None) for f in SPEC_FIELDS + UNIT_FIELDS},
+        **{f: (dec_str(getattr(row, f)) if row is not None and getattr(row, f) is not None else None)
+           for f in SPEC_FIELDS + UNIT_FIELDS + SWAP_FIELDS},
         "cross_currency": spec.cross_currency,
         "fx_rate": dec_str(spec.fx_rate) if spec.fx_rate else None,
         "conversion_missing": spec.conversion_missing(),
@@ -211,7 +215,7 @@ def put_spec(symbol: str, body: SpecIn, profile: ProfileName = "default", db: Se
     if row is None:
         row = ContractSpec(user_id=owner.id, symbol=symbol, profile=profile)
         db.add(row)
-    for f in SPEC_FIELDS + UNIT_FIELDS:
+    for f in SPEC_FIELDS + UNIT_FIELDS + SWAP_FIELDS:
         setattr(row, f, getattr(body, f))
     row.unit = body.unit
     row.account_currency = body.account_currency
@@ -266,7 +270,12 @@ def provider_verify(symbol: str, profile: ProfileName = "default", db: Session =
     st = broker.status()
     if st.status != "CONNECTED":
         raise HTTPException(409, f"PROVIDER_NOT_CONFIGURED: broker connector is {st.status} ({st.detail})")
-    theirs = broker.symbol_spec(symbol)
+    from app.modules.connectors.mt5 import MT5Error
+
+    try:
+        theirs = broker.symbol_spec(symbol)
+    except MT5Error as e:
+        raise HTTPException(409, f"PROVIDER_ERROR: {e.code}: {e.message}") from e
     if not theirs:
         raise HTTPException(409, f"broker has no specification for {symbol}")
     mismatches = []
@@ -302,7 +311,18 @@ class SizeIn(BaseModel):
 def position_size(symbol: str, body: SizeIn, profile: str = "default", db: Session = Depends(get_session)) -> dict:
     owner = get_or_create_owner(db)
     row = _get(db, owner.id, _symbol(symbol), profile)
-    res = size_position(to_spec(row, db), body.equity, body.entry, body.stop, body.risk_pct, body.include_costs)
+    spec = to_spec(row, db)
+    q_ccy = next((i[5] for i in demo_data.INSTRUMENTS if i[0] == symbol), None)
+    acc_ccy = spec.account_currency
+    nfx: Decimal | None = None
+    known = bool(q_ccy and acc_ccy)
+    if known:
+        if q_ccy == acc_ccy:
+            nfx = Decimal(1)
+        else:
+            r = fx_rate_for(db, owner.id, q_ccy, acc_ccy)
+            nfx = Decimal(r.rate) if r else None
+    res = size_position(spec, body.equity, body.entry, body.stop, body.risk_pct, body.include_costs, nfx, known)
     return {"symbol": symbol, "profile": profile, "computed_at": datetime.now(UTC).isoformat(), **res.as_json()}
 
 

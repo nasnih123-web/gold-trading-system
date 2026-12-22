@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LineChart, Pencil, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "@/i18n";
-import { Badge, Button, Card, DataTable, Delta, Field, Modal, PageHeader, StateView, Tabs, inputCls } from "@/design-system/ui";
+import { Badge, Button, Card, DataTable, Delta, DemoBadge, Field, Modal, PageHeader, StateView, Tabs, inputCls } from "@/design-system/ui";
 import { toast } from "@/design-system/toast";
 import { useApi } from "@/hooks/useApi";
 import { apiPost, apiPut, type OrderRow, type PositionRow } from "@/services/api";
@@ -40,7 +40,7 @@ export default function Trades() {
           { key: "s", header: L("Symbol", "نماد"), sort: (r) => r.symbol, render: (r) => <b>{r.symbol}</b> }, { key: "d", header: L("Direction", "جهت"), render: (r) => side(r.side) },
           { key: "v", header: L("Volume", "حجم"), num: true, render: (r) => r.volume }, { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => r.entry_price },
           { key: "sl", header: "SL", num: true, render: (r) => r.stop_loss ?? "—" }, { key: "tp", header: "TP", num: true, render: (r) => r.take_profit ?? "—" },
-          { key: "p", header: L("Unrealized P&L", "سود/زیان باز"), num: true, sort: (r) => Number(r.unrealized_pnl ?? 0), render: (r) => (r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—") },
+          { key: "p", header: L("Unrealized P&L", "سود/زیان باز"), num: true, sort: (r) => Number(r.unrealized_pnl ?? 0), render: (r) => <>{r.unrealized_pnl != null ? <Delta v={Number(r.unrealized_pnl)} /> : "—"}{r.demo_derived && <DemoBadge className="ms-1" />}</> },
           { key: "cm", header: L("Commission", "کمیسیون"), num: true, render: (r) => r.commission },
           { key: "o", header: L("Open time", "زمان باز"), sort: (r) => r.opened_at, render: (r) => <span className="num">{fmtDate(r.opened_at)}</span> },
           { key: "a", header: L("Account", "حساب"), render: (r) => <span className="text-fg-3">{r.account_alias} <Badge tone="teal">{r.mode}</Badge></span> },
@@ -59,7 +59,7 @@ export default function Trades() {
           { key: "c", header: L("Closed", "بسته شده"), sort: (r) => r.closed_at ?? "", render: (r) => <span className="num">{r.closed_at ? fmtDate(r.closed_at) : "—"}</span> },
           { key: "s", header: L("Symbol", "نماد"), render: (r) => r.symbol }, { key: "d", header: L("Direction", "جهت"), render: (r) => side(r.side) },
           { key: "e", header: L("Entry", "ورود"), num: true, render: (r) => r.entry_price }, { key: "x", header: L("Exit", "خروج"), num: true, render: (r) => r.close_price ?? "—" },
-          { key: "p", header: "P&L", num: true, sort: (r) => Number(r.realized_pnl ?? 0), render: (r) => <Delta v={Number(r.realized_pnl ?? 0)} /> },
+          { key: "p", header: "P&L", num: true, sort: (r) => Number(r.realized_pnl ?? 0), render: (r) => <><Delta v={Number(r.realized_pnl ?? 0)} />{r.demo_derived && <DemoBadge className="ms-1" />}</> },
           { key: "rs", header: L("Reason", "علت"), render: (r) => <Badge>{r.close_reason ?? "—"}</Badge> }]} /> : <StateView kind="empty" title={L("No closed trades", "معامله بسته‌ای نیست")} />)}
       </Card>
       <Modal open={!!detail} onClose={() => setDetail(null)} title={`${detail?.symbol} ${detail?.side} — ${L("paper position", "موقعیت کاغذی")}`} width={560}>

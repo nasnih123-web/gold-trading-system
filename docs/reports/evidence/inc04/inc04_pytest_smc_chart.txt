@@ -1,0 +1,13 @@
+...........................................                              [100%]
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+tests/test_inc04_chart_api.py::test_migration_0009_on_sqlite_upgrade_downgrade
+  /workspace/work/gts/venv/lib/python3.12/site-packages/alembic/config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+43 passed, 4 warnings in 1.92s

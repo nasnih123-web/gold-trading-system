@@ -1,0 +1,4 @@
+{
+  "policy": "Production npm advisories fail CI unless listed here with the reason the shipped app is not exposed, a review_by date AND the owner's recorded approval (owner_approved_by / owner_approved_at). An entry without owner approval does not count: CI stays red until the owner decides or the dependency is fixed.",
+  "exceptions": []
+}

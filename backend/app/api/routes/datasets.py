@@ -13,12 +13,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
+from app.database.base import utcnow
 from app.database.session import get_session
-from app.models import AuditLog, BacktestRun, MarketCandle, MarketDataset
-from app.modules.backtesting.csv_import import CsvError, parse_csv
+from app.models import AuditLog, BacktestRun, DatasetUpload, DatasetUploadChunk, MarketCandle, MarketDataset
+from app.modules.backtesting.csv_import import CsvError, parse_csv, zone
 from app.modules.backtesting.engine import Candle
 from app.modules.instruments.contract import dec_str
 from app.modules.market_data.store import candles_sha256, validate
+from app.modules.market_data.timeseries import IncrementalValidator, StreamingCsv
 from app.services import demo_data
 from app.services.owner import get_or_create_owner
 
@@ -246,3 +248,163 @@ def delete_dataset(dataset_id: UUID, db: Session = Depends(get_session)) -> None
     )
     db.delete(ds)
     db.commit()
+
+
+# --------------------------------------------------------------------------------- chunked / streaming import (#29)
+MAX_CHUNK_CHARS = 8_000_000
+MAX_UPLOAD_BYTES = 512 * 1024 * 1024
+MAX_STREAM_ROWS = 2_000_000
+INSERT_BATCH = 5_000
+
+
+class UploadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str
+    timeframe: TF
+    data_class: Literal["FIXTURE", "REAL"]
+    source_label: str = Field(min_length=3, max_length=500)
+    filename: str | None = Field(default=None, max_length=255)
+    source_timezone: str = Field(default="UTC", max_length=40)
+
+
+class ChunkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    data: str = Field(min_length=1, max_length=MAX_CHUNK_CHARS)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+def _upload(db: Session, upload_id: UUID) -> DatasetUpload:
+    u = db.get(DatasetUpload, upload_id)
+    if u is None or u.user_id != get_or_create_owner(db).id:
+        raise HTTPException(404, "upload not found")
+    return u
+
+
+def _upload_out(u: DatasetUpload) -> dict:
+    return {"id": str(u.id), "symbol": u.symbol, "timeframe": u.timeframe, "data_class": u.data_class, "status": u.status,
+            "chunks": u.chunks, "bytes": u.bytes, "error": u.error, "dataset_id": str(u.dataset_id) if u.dataset_id else None}
+
+
+@router.post("/uploads", status_code=201)
+def start_upload(body: UploadIn, db: Session = Depends(get_session)) -> dict:
+    """Start a chunked import: PUT each chunk in order (any split, even mid-line), then POST .../complete."""
+    if body.symbol not in SYMBOLS:
+        raise HTTPException(404, "unknown symbol")
+    try:
+        zone(body.source_timezone)
+    except CsvError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    owner = get_or_create_owner(db)
+    u = DatasetUpload(user_id=owner.id, symbol=body.symbol, timeframe=body.timeframe, data_class=body.data_class,
+                      source_label=body.source_label.strip(), original_filename=body.filename,
+                      source_timezone=body.source_timezone)
+    db.add(u)
+    db.commit()
+    return _upload_out(u)
+
+
+@router.put("/uploads/{upload_id}/chunks/{seq}")
+def put_chunk(upload_id: UUID, seq: int, body: ChunkIn, db: Session = Depends(get_session)) -> dict:
+    u = _upload(db, upload_id)
+    if u.status != "OPEN":
+        raise HTTPException(409, f"upload is {u.status}")
+    if seq != u.chunks:
+        raise HTTPException(409, f"expected chunk {u.chunks}, got {seq} (chunks must arrive in order)")
+    digest = hashlib.sha256(body.data.encode()).hexdigest()
+    if body.sha256 and body.sha256 != digest:
+        raise HTTPException(422, "chunk sha256 mismatch (corrupted in transit)")
+    size = len(body.data.encode())
+    if u.bytes + size > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"upload larger than {MAX_UPLOAD_BYTES} bytes")
+    db.add(DatasetUploadChunk(upload_id=u.id, seq=seq, data=body.data, sha256=digest))
+    u.chunks += 1
+    u.bytes += size
+    db.commit()
+    return _upload_out(u)
+
+
+@router.get("/uploads/{upload_id}")
+def get_upload(upload_id: UUID, db: Session = Depends(get_session)) -> dict:
+    return _upload_out(_upload(db, upload_id))
+
+
+@router.post("/uploads/{upload_id}/complete", status_code=201)
+def complete_upload(upload_id: UUID, db: Session = Depends(get_session)) -> dict:
+    """Stream the chunks through the parser, insert candles in batches, hash and validate incrementally.
+    Identical content already stored -> the new rows are rolled back and the existing dataset is returned."""
+    u = _upload(db, upload_id)
+    if u.status == "COMPLETE" and u.dataset_id:
+        return {**out(db.get(MarketDataset, u.dataset_id)), "duplicate": True, "upload": _upload_out(u)}  # type: ignore[arg-type]
+    if u.status != "OPEN" or u.chunks == 0:
+        raise HTTPException(409, "upload has no chunks or is not open")
+    parser = StreamingCsv(u.source_timezone, MAX_STREAM_ROWS)
+    val = IncrementalValidator(u.timeframe)
+    file_sha = hashlib.sha256()
+    ds = MarketDataset(user_id=u.user_id, symbol=u.symbol, timeframe=u.timeframe, data_class=u.data_class,
+                       source_label=u.source_label, original_filename=u.original_filename, data_sha256="pending",
+                       bar_count=0, first_bar=utcnow(), last_bar=utcnow(), timezone=u.source_timezone, validation={},
+                       verification="USER_DECLARED" if u.data_class == "REAL" else "NOT_APPLICABLE")
+    sp = db.begin_nested()
+    batch: list[dict] = []
+    first = last = None
+
+    def flush() -> None:
+        if batch:
+            db.execute(insert(MarketCandle), batch)
+            batch.clear()
+
+    try:
+        db.add(ds)
+        db.flush()
+        seqs = db.scalars(select(DatasetUploadChunk.seq).where(DatasetUploadChunk.upload_id == u.id)
+                          .order_by(DatasetUploadChunk.seq)).all()
+        for i, seq in enumerate(seqs):
+            data = db.scalar(select(DatasetUploadChunk.data).where(DatasetUploadChunk.upload_id == u.id,
+                                                                   DatasetUploadChunk.seq == seq)) or ""
+            file_sha.update(data.encode())
+            for k in parser.feed(data, final=False):
+                val.add(k)
+                first = first or k.t
+                last = k.t
+                batch.append({"dataset_id": ds.id, "t": k.t, "o": Decimal(repr(k.o)), "h": Decimal(repr(k.h)),
+                              "l": Decimal(repr(k.l)), "c": Decimal(repr(k.c))})
+                if len(batch) >= INSERT_BATCH:
+                    flush()
+            if i == len(seqs) - 1:
+                for k in parser.close():
+                    val.add(k)
+                    first = first or k.t
+                    last = k.t
+                    batch.append({"dataset_id": ds.id, "t": k.t, "o": Decimal(repr(k.o)), "h": Decimal(repr(k.h)),
+                                  "l": Decimal(repr(k.l)), "c": Decimal(repr(k.c))})
+        flush()
+        if val.n < 50:
+            raise CsvError("at least 50 bars required")
+    except CsvError as exc:
+        sp.rollback()
+        u.status, u.error = "FAILED", str(exc)[:500]
+        db.commit()
+        raise HTTPException(422, f"CSV: {exc}") from exc
+    sha = val.data_sha256
+    existing = db.scalar(select(MarketDataset).where(MarketDataset.user_id == u.user_id, MarketDataset.symbol == u.symbol,
+                                                     MarketDataset.timeframe == u.timeframe, MarketDataset.data_sha256 == sha))
+    if existing is not None:
+        sp.rollback()
+        if existing.data_class != u.data_class:
+            u.status, u.error = "FAILED", f"identical candles already stored as {existing.data_class}"
+            db.commit()
+            raise HTTPException(409, f"identical candles already stored as {existing.data_class}; a dataset has one class")
+        u.status, u.dataset_id, u.completed_at = "COMPLETE", existing.id, utcnow()
+        db.execute(delete(DatasetUploadChunk).where(DatasetUploadChunk.upload_id == u.id))
+        db.commit()
+        return {**out(existing), "duplicate": True, "upload": _upload_out(u)}
+    ds.data_sha256, ds.file_sha256, ds.bar_count = sha, file_sha.hexdigest(), val.n
+    ds.first_bar, ds.last_bar, ds.validation = first, last, val.report()  # type: ignore[assignment]
+    sp.commit()
+    db.add(AuditLog(user_id=u.user_id, category="CONFIG", action="dataset.create", entity_type="market_dataset",
+                    entity_id=str(ds.id), after={"symbol": u.symbol, "timeframe": u.timeframe, "data_class": u.data_class,
+                                                 "data_sha256": sha, "chunked": True, "chunks": u.chunks}))
+    u.status, u.dataset_id, u.completed_at = "COMPLETE", ds.id, utcnow()
+    db.execute(delete(DatasetUploadChunk).where(DatasetUploadChunk.upload_id == u.id))
+    db.commit()
+    return {**out(ds), "duplicate": False, "upload": _upload_out(u)}

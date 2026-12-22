@@ -1,0 +1,19 @@
+tests/test_inc07_mt5.py::test_module_has_no_order_or_modify_calls_ast_and_text PASSED
+tests/test_inc07_mt5.py::test_no_order_send_anywhere_in_the_backend PASSED
+tests/test_inc07_mt5.py::test_fake_records_only_read_calls PASSED       
+tests/test_inc07_mt5.py::test_connected_only_after_validated_response PASSED
+tests/test_inc07_mt5.py::test_never_connected_without_a_valid_response[<lambda>-NO_ACCOUNT_INFO] PASSED
+tests/test_inc07_mt5.py::test_never_connected_without_a_valid_response[<lambda>-LOGIN_MISMATCH] PASSED
+tests/test_inc07_mt5.py::test_never_connected_without_a_valid_response[<lambda>-SERVER_MISMATCH] PASSED
+tests/test_inc07_mt5.py::test_never_connected_without_a_valid_response[<lambda>-TERMINAL_NOT_CONNECTED] PASSED
+tests/test_inc07_mt5.py::test_never_connected_without_a_valid_response[<lambda>-INITIALIZE_FAILED] PASSED
+tests/test_inc07_mt5.py::test_not_configured_and_not_available PASSED   
+tests/test_inc07_mt5.py::test_stale_connected_state_is_revalidated PASSED
+tests/test_inc07_mt5.py::test_disconnect_detection_and_terminal_restart_reconnects PASSED
+tests/test_inc07_mt5.py::test_stale_ping_failure_marks_disconnected_then_backoff PASSED
+tests/test_inc07_mt5.py::test_shutdown_releases_resources_and_context_manager PASSED
+tests/test_inc07_mt5.py::test_account_specs_positions_orders PASSED     
+tests/test_inc07_mt5.py::test_configurable_symbol_mapping PASSED        
+tests/test_inc07_mt5.py::test_health_endpoint_and_persisted_last_sync PASSED
+tests/test_inc07_mt5.py::test_provider_verify_uses_mt5_spec PASSED      
+======================== 18 passed, 1 warning in 0.47s =========================

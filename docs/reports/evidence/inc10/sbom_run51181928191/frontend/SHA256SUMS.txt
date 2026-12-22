@@ -1,0 +1,2 @@
+d588a0d87ff2871b2d5293bfd1a1f824d5086c952f1a14ead55d42ebfac56ca3  licenses-npm.md
+b5f9785f8f0dbb7c85c3c59c9e6a96128da2b7e0f9875c73733d6a533be9c507  sbom-npm.cdx.json

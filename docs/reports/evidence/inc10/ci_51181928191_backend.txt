@@ -1,0 +1,19 @@
+# CI run 51181928191 (head d0733f7), job backend 158078389971 — excerpts
+2026-12-22T22:05:45.7120784Z ##[group]Run pip install --require-hashes -r requirements-dev.lock
+2026-12-22T22:05:45.7121125Z pip install --require-hashes -r requirements-dev.lock
+2026-12-22T22:05:58.7512803Z Successfully installed alembic-1.20.1 altgraph-0.17.5 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 argon2-cffi-25.1.0 argon2-cffi-bindings-26.2.0 ast-serialize-0.13.1 certifi-2026.11.20 cffi-2.1.1 click-8.5.1 cryptography-51.0.1 fastapi-0.168.4 h11-0.16.0 httpc
+2026-12-22T22:05:58.9737025Z All checks passed!
+2026-12-22T22:06:03.5467110Z Success: no issues found in 122 source files
+2026-12-22T22:06:38.2945021Z 446 passed, 52 skipped, 16 warnings in 32.95s
+2026-12-22T22:07:08.1089983Z 52 passed, 446 deselected, 1 warning in 25.12s
+2026-12-22T22:07:17.1090005Z pg_dump (PostgreSQL) 17.12 (Ubuntu 17.12-1.pgdg26.04+1)
+2026-12-22T22:07:18.4930120Z BACKUP/RESTORE TEST PASSED
+2026-12-22T22:07:18.4969929Z "$RUNNER_TEMP/tools/bin/pip-audit" -r requirements.lock --require-hashes --disable-pip --progress-spinner off --desc on | tee ../release-backend/pip-audit.txt
+2026-12-22T22:07:26.0855310Z No known vulnerabilities found
+2026-12-22T22:07:27.6147058Z # python dependency licenses (42 packages, from `requirements.lock`)
+2026-12-22T22:07:27.6148664Z | LGPL-3.0-only | 2 |
+2026-12-22T22:07:27.6155311Z | psycopg | 3.3.10 | LGPL-3.0-only |
+2026-12-22T22:07:27.6155463Z | psycopg-binary | 3.3.10 | LGPL-3.0-only |
+2026-12-22T22:07:27.6245370Z 3a244cac2c36425c880ade16864a35bb88cfaf78668cfdb3113c8de4d21093a2  licenses-python.md
+2026-12-22T22:07:27.6245899Z e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  pip-audit.txt
+2026-12-22T22:07:27.6248801Z bb3c51ba09ce12ec4a29c72aebe4acb1624bc9ed534830d0e1fb05446bec195d  sbom-python.cdx.json
