@@ -1,13 +1,13 @@
 # Final roadmap completion report — Gold Trading System (Increments 0–10)
 
 Date 2026-12-23 · Branch [`feature/roadmap-completion`](https://github.com/nasnih123-web/gold-trading-system/tree/feature/roadmap-completion)
-· Pull request: [draft PR from `feature/roadmap-completion`](https://github.com/nasnih123-web/gold-trading-system/pulls?q=is%3Apr+head%3Afeature%2Froadmap-completion) (draft, owner review required, **not merged**) · Release candidate **1.1.0-rc.1** (no tag, no release)
+· Pull request: [#1](https://github.com/nasnih123-web/gold-trading-system/pull/1) (draft, owner review required, **not merged**) · Release candidate **1.1.0-rc.1** (no tag, no release)
 
 Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · OPEN · BLOCKED · NOT TESTED · OWNER DECISION**.
 
 ## 0. Honest summary
 
-- All eleven increments (0–10) were implemented on the feature branch in 57 small commits before the report commits, each pushed on its
+- All eleven increments (0–10) were implemented on the feature branch in 58 small commits before the report commits, each pushed on its
   own after a gitleaks scan; `main` was never touched, nothing was merged, tagged or released.
 - CI is green on all five jobs (run [51181928191](https://github.com/nasnih123-web/gold-trading-system/actions/runs/51181928191), `d0733f7`; the run on the final head is linked in the PR): backend (SQLite **446 passed, 52 skipped**, PostgreSQL 17 **52 passed**, Alembic
   up/check/down/up, backup/restore, pip-audit), frontend (**85 passed (15 files)**, build, npm audit gate, screenshots), deploy stack
@@ -29,7 +29,7 @@ Status vocabulary (mission §14): **PASS · FIXED · CI-VERIFIED · PARTIAL · O
 | Baseline commit (`main`, unchanged at the end) | `6972943a69d57d0590a511cae0ab3428077cff94` (tag `v1.0.0`, CI 50940228750 / 50940246825 green) |
 | Baseline tests | backend 232 passed / 13 skipped (SQLite), 13 on PostgreSQL; frontend 52; Rust 3 |
 | Final head | `feature/roadmap-completion` HEAD (code last changed in `113a538`; later commits are reports / docs); code-verifying CI run 51181928191 on `d0733f7` |
-| Diff vs `main` | 282 files changed, 43251 insertions(+), 600 deletions(-) |
+| Diff vs `main` | 283 files changed, 44194 insertions(+), 600 deletions(-) |
 
 ## 2. Status of each phase
 
@@ -297,14 +297,15 @@ d98d57a2c8cc343f476bfb89bb017e817ab5cec65573269e36b6383fb0631c00  sbom_run511819
 | 55 | [`113a538`](https://github.com/nasnih123-web/gold-trading-system/commit/113a538) | Increment 10 CI: keep pip-audit's verdict (stderr) in the pip-audit.txt artifact and fail on its exit code explicitly |
 | 56 | [`c6c32ad`](https://github.com/nasnih123-web/gold-trading-system/commit/c6c32ad) | Increment 10 evidence: local full backend suite, ruff/mypy, pip-audit, npm audit gate, license inventories, CI run 51181928191 excerpts, SBOM + license artifacts of that run, SHA25… |
 | 57 | [`34afbe9`](https://github.com/nasnih123-web/gold-trading-system/commit/34afbe9) | Increment 10 report: per-item status (CI, Windows install/upgrade/uninstall, GPU NOT TESTED, dependency audit, SBOM, licenses, docs), CI runs, RC artifact hashes, remaining owner d… |
+| 58 | [`9f70f4c`](https://github.com/nasnih123-web/gold-trading-system/commit/9f70f4c) | Final roadmap completion report (Increments 0-10): phase status, tests, regressions, open and untested items, security and release status, DB changes, consolidated owner decisions,… |
 
 The commit adding the PR link to this report (and any later report-only commit) follows these; see the PR's commit list.
 
 ## 14. Files
 
-223 files added, 59 files changed, 0 other (renamed/deleted) vs `main` `6972943`.
+224 files added, 59 files changed, 0 other (renamed/deleted) vs `main` `6972943`.
 
-<details><summary>Files added (223)</summary>
+<details><summary>Files added (224)</summary>
 
 - `.gitleaksignore`
 - `CHANGELOG.md`
@@ -387,6 +388,7 @@ The commit adding the PR link to this report (and any later report-only commit) 
 - `backend/tests/test_inc10_upgrade_v100.py`
 - `docs/BACKUP_RESTORE.md`
 - `docs/DEPLOYMENT.md`
+- `docs/FINAL_ROADMAP_COMPLETION_REPORT.md`
 - `docs/SECURITY.md`
 - `docs/USER_GUIDE.md`
 - `docs/algorithms/SMC.md`
