@@ -194,3 +194,12 @@ export interface LiveStatus { locked: boolean; live_requested: boolean; reasons:
 export interface ExecStatus { live: LiveStatus; emergency: { stop_new_trades?: boolean; since?: string } }
 export interface PlaceOrderResult { order: OrderRow; risk?: { ok: boolean; violations?: string[]; notes?: string[]; risk_amount?: string | null }; price_source?: string; idempotent_replay?: boolean }
 export const newIdempotencyKey = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export interface CalendarEventRow { id: string; source_id: string; title: string; country: string | null; currency: string | null; categories: string[]; impact: "HIGH" | "MEDIUM" | "LOW";
+  impact_source: string; scheduled_at: string; time_precision: "EXACT" | "DATE_ONLY"; tentative: boolean; actual: string | null; forecast: string | null; previous: string | null;
+  revised_previous: string | null; unit: string | null; actual_published_at: string | null; revisions: { at: string; field: string; old: string | null; new: string | null }[];
+  provenance: Provenance; source_url: string | null; attribution: string | null; ingested_at: string }
+export interface NewsItemRow { id: string; source_id: string; source_name: string; title: string; summary: string | null; url: string | null; language: string | null;
+  published_at: string | null; ingested_at: string; freshness: "NEW" | "RECENT" | "OLD" | "UNDATED" | "FUTURE_DATED"; categories: string[]; trust: string; provenance: Provenance;
+  attribution: string | null; duplicate_of: string | null; injection_signals: string[] | null }
+export interface NewsSourceRow { id: string; name: string; kind: "news" | "calendar"; requires_key: boolean; network: boolean; url: string | null; terms_url: string | null;
+  attribution: string | null; trust: string; missing_configuration: string[]; enabled: boolean; status: string; health: ProviderHealth }
