@@ -40,8 +40,9 @@ real broker order can be sent. Not financial advice.**
 - Nothing was tested on a real user PC, a real GPU (Liquid Glass / WebGPU), a broker, a data/news provider or an MT5
   terminal. Windows behaviour is verified on the GitHub Actions runner only (CI-VERIFIED).
 - No project license chosen; unsigned installers; no cloud deployment.
-- Accepted advisory: ECharts GHSA-fgmj-fm8m-jvvx (Lines-series tooltip XSS) — the app never registers that series;
-  review by 2027-03-31.
+- ECharts advisory GHSA-fgmj-fm8m-jvvx (Lines-series tooltip XSS): fixed by upgrading to echarts 6.1.0; no audit
+  exception is used.
+- The MSI ProductVersion `1.1.0.1` is a proposal pending the owner's decision.
 
 ---
 

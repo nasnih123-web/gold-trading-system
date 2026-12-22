@@ -51,7 +51,7 @@ built-in owner's e-mail, an organisation (tenant) model above single users.
 | Audit log | append-only: ORM guard (unit-of-work and bulk) + DB triggers on PostgreSQL and SQLite (migration 0012); no route writes or deletes audit rows | `test_audit_log_is_append_only_in_the_orm`, `test_migration_0012_*`, `test_audit_log_has_no_write_route`, backup test checks the trigger survives restore |
 | Sensitive data in logs | redaction of bearer tokens, `password/token/secret/api_key/totp/authorization` values and otpauth secrets; passwords never in audit rows | `test_no_secrets_in_logs_or_audit` |
 | RBAC | every route except `health/live`, `health/ready`, `auth/status`, `auth/login` depends on authentication (route enumeration); a viewer gets 403 on every mutating and every admin route (all enumerated routes called) | `test_every_route_requires_authentication_except_the_public_probes`, `test_viewer_is_refused_on_every_mutating_route_and_admin_routes` |
-| Tenant isolation | every user-owned row carries `user_id`; cross-user ids answer 404; idempotency keys are per user (#43) | `test_tenant_isolation_and_per_user_idempotency_key` |
+| Tenant isolation | every user-owned row carries `user_id`; cross-user ids answer 404; idempotency keys are per user (#43) | `test_tenant_isolation_and_per_user_idempotency_key`, `test_review_tenant_isolation.py` (every route parameter carrying a resource ID, coverage enforced by route enumeration) |
 
 Roles: `owner` (everything, including live approval), `admin` (read/write, user administration — global across users),
 `viewer` (read-only + own session/password/MFA). An `admin` is therefore a cross-tenant administrator; a hosted,

@@ -9,6 +9,17 @@ terminal. **Live trading stays locked** (`LIVE_ADAPTER_NOT_INCLUDED`).
 
 ## [1.1.0-rc.1] — unreleased (release candidate on `feature/roadmap-completion`, not tagged)
 
+### Independent review fixes (mission §16; details in `docs/reports/REVIEW_FIXES.md`)
+- Tenant isolation: strategy versions are owned through their strategy on `/backtests`, `/backtests/walk-forward` and
+  `/signals/scan`; an order's `strategy_id` must be the user's own; foreign IDs answer 404. Systematic tenant test over
+  every route that takes a resource ID.
+- `ExecutionCoordinator` calls the Live Safety Gate before any non-simulator adapter call; MT5 read guard is an explicit
+  raise; cloud production refuses `GTS_REQUIRE_TLS=false`; migration 0012 downgrade refuses (clear message) when
+  per-user duplicate idempotency keys exist.
+- Equity / P&L / positions derived from DEMO quotes carry `provenance: DEMO` and a DEMO badge in the UI.
+- echarts 5.6.0 → 6.1.0 (GHSA-fgmj-fm8m-jvvx fixed); the npm audit gate only honours owner-approved exceptions.
+- MSI `1.1.0.1` and the former ECharts exception are no longer described as owner decisions.
+
 Roadmap completion, Increments 0–10. Per-increment details: `docs/reports/`; consolidated status:
 `docs/FINAL_ROADMAP_COMPLETION_REPORT.md`.
 
@@ -61,8 +72,8 @@ Roadmap completion, Increments 0–10. Per-increment details: `docs/reports/`; c
 
 ### Cloud and multi-user security (Increment 9)
 - Argon2id with rehash-on-login, sessions with expiry / rotation / revocation / device list, TOTP MFA, bounded login
-  rate limits, owner token off in cloud mode, TLS enforcement + HSTS, security headers and CSP, log redaction, RBAC and
-  tenant isolation tests over every route, append-only audit triggers, encrypted per-user secret store (migrations
+  rate limits, owner token off in cloud mode, TLS enforcement + HSTS, security headers and CSP, log redaction, RBAC
+  tests over every route and tenant-isolation tests over every route that takes a resource ID (after review B1), append-only audit triggers, encrypted per-user secret store (migrations
   `0012`, `0013`). Docker / compose / Caddy production stack and backup / restore scripts smoke-tested in CI. Nothing
   deployed.
 

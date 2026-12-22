@@ -5,7 +5,9 @@ Branch `feature/roadmap-completion` · Date 2026-12-22 · Mission spec §11 (and
 Status vocabulary (§14): PASS · FIXED · CI-VERIFIED · PARTIAL · OPEN · BLOCKED · NOT TESTED · OWNER DECISION.
 
 **Honest headline:** authentication, sessions, rate limiting, MFA, cloud-mode rules, security headers, append-only
-audit, RBAC and tenant isolation were hardened and are covered by tests that enumerate every route. A production
+audit, RBAC and tenant isolation were hardened. Authentication and viewer-RBAC tests enumerate every route; tenant
+isolation is covered by a systematic test over every route that takes a resource ID (added after the independent review
+found a cross-tenant strategy-version gap, finding B1 — see `docs/reports/REVIEW_FIXES.md`). A production
 deployment architecture (Docker image, compose stack with PostgreSQL + Caddy TLS, backup/restore) exists and is
 smoke-tested in CI on a throwaway runner. **Nothing was deployed publicly** — hosting is an owner decision. No
 third-party penetration test was done.
@@ -60,7 +62,7 @@ third-party penetration test was done.
 | Audit log not deletable / alterable | FIXED | ORM guard + DB triggers (PostgreSQL function trigger, SQLite triggers) — `test_migration_0012_*` (UPDATE and DELETE refused on both engines), `test_audit_log_has_no_write_route`; trigger survives backup/restore |
 | No sensitive data in logs | FIXED | redaction of bearer tokens, password/token/secret/api_key/totp/authorization values, otpauth secrets; login with a password leaves no trace in logs or audit — `test_no_secrets_in_logs_or_audit` |
 | RBAC on every endpoint | FIXED | route enumeration: every route except 4 public probes depends on authentication; a viewer gets 403 on every mutating + admin route (all called, >60) — `test_every_route_requires_authentication_except_the_public_probes`, `test_viewer_is_refused_on_every_mutating_route_and_admin_routes` |
-| Tenant isolation | FIXED | two users: lists, order cancel, position close, reconcile, approvals, audit — `test_tenant_isolation_and_per_user_idempotency_key`; tenant = user, admin is global (#66, DECISION) |
+| Tenant isolation | FIXED (after review B1) | The review found `/backtests`, `/backtests/walk-forward` and `/signals/scan` accepted another user's strategy version (and the audit found order `strategy_id` unchecked); fixed in `014f5fb` (404). `tests/test_review_tenant_isolation.py` enumerates every route parameter carrying a resource ID and calls each with the other user's ID (coverage enforced; admin user management exempt by design, #81); plus `test_tenant_isolation_and_per_user_idempotency_key`; tenant = user, admin is global (#66, DECISION) |
 | KNOWN_ISSUES #43 idempotency key per user | FIXED | `orders.user_id` backfilled, unique `(user_id, idempotency_key)`; same key accepted for another user, replayed for the same user |
 
 ## 4. Deployment (§11.3) — nothing deployed

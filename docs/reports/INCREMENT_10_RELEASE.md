@@ -53,7 +53,7 @@ release (owner decisions). Live trading stays locked.
 | Python dependency lock + hash verification | FIXED / CI-VERIFIED | `pip install --require-hashes -r requirements(-dev).lock` in backend, frontend and windows jobs |
 | Frontend / Rust lock files | PASS | `npm ci` (package-lock), `cargo test --locked` |
 | Python dependency audit | CI-VERIFIED | pip-audit on `requirements.lock`: "No known vulnerabilities found" (CI + local `evidence/inc10/pip_audit_local.txt`) |
-| npm dependency audit | CI-VERIFIED | gate: "1 advisories, 0 not accepted" — ECharts GHSA-fgmj-fm8m-jvvx accepted with reason + review date 2027-03-31 (OWNER DECISION recorded, KNOWN_ISSUES #74) |
+| npm dependency audit | CI-VERIFIED (after review fixes) | originally green only through an ECharts exception that the owner never approved (review B2). Now: echarts 6.1.0 (fixed), exception list empty, gate output "0 advisories, 0 not accepted"; an exception only counts with the owner's recorded approval (KNOWN_ISSUES #74, `docs/reports/REVIEW_FIXES.md`) |
 | MCP server SDK advisories (GHSA-jm63-cq47-j5jp and others) | FIXED (override) / PARTIAL upstream | override `^2.3.0` (2.6.0 installed); CI: "dist: no MCP server code" (KNOWN_ISSUES #75) |
 | Rust dependency audit (RustSec) | OPEN | not run (KNOWN_ISSUES #77) |
 | License audit | CI-VERIFIED (inventory) / OWNER DECISION (project license) | artifacts `backend-sbom/licenses-python.md` (psycopg + psycopg-binary **LGPL-3.0-only**), `frontend-sbom/licenses-npm.md`, `windows-sbom/licenses-rust.md` (454 crates, none undeclared) |
@@ -102,9 +102,11 @@ Release-candidate installers of CI run [51181928191](https://github.com/nasnih12
 Builds are not byte-reproducible between CI runs (timestamps), so a later run's artifacts have other hashes; always check against the `SHA256SUMS.txt` shipped with the artifact you download.
 
 ## 6. Remaining / owner decisions from this increment
-- MSI version scheme `1.1.0.1` for `1.1.0-rc.1` — accepted by the owner; a final `1.1.0` would be MSI `1.1.0` (or
-  `1.1.0.2`; must be greater than `1.1.0.1` for a Windows Installer upgrade — OWNER DECISION at release time).
-- ECharts exception until 2027-03-31 — accepted by the owner; echarts 6 upgrade OPEN.
+- MSI version scheme: `1.1.0.1` for `1.1.0-rc.1` is the agent's **proposal — OWNER DECISION (pending)**. It is built
+  that way because Windows Installer needs a numeric version; a final `1.1.0` would need an MSI version greater than
+  `1.1.0.1` (e.g. `1.1.0.2`) for an upgrade. (An earlier version of this report wrongly said the owner had accepted it.)
+- ECharts advisory GHSA-fgmj-fm8m-jvvx — no longer needs a decision: echarts upgraded to 6.1.0 (fixed), exception
+  removed (review B2). An earlier version of this report wrongly said the owner had accepted an exception.
 - Project license (and the third-party notice that must name psycopg's LGPL-3.0) — OWNER DECISION.
 - Code signing — OWNER DECISION. Tag / GitHub release — OWNER DECISION after review.
 
