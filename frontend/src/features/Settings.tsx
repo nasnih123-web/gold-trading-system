@@ -9,6 +9,7 @@ import { useApi } from "@/hooks/useApi";
 import { useBackend } from "@/hooks/useBackend";
 import { apiDelete, apiPost, apiPut, type ConnectorRow, type LiveStatus } from "@/services/api";
 import { Mt5HealthPanel, type Mt5Health } from "./Mt5Health";
+import { LiveGateSection } from "./LiveGate";
 
 const TABS = ["general", "appearance", "language", "desktop", "web", "accounts", "mt5", "data", "ai", "telegram", "risk", "notifications", "security", "privacy", "about"] as const;
 interface AllSettings { mt5: { enabled: boolean; login: string | null; server: string | null; terminal_path: string | null; symbol_map?: Record<string, string>; symbol_suffix?: string | null; stale_after_seconds?: number } | null; telegram: { enabled: boolean; chat_id: string | null; categories: string[] } | null;
@@ -139,6 +140,7 @@ export default function Settings() {
               <Button variant="danger" disabledReason={phrase !== "ENABLE LIVE TRADING" ? L("Type the phrase exactly", "عبارت را دقیق تایپ کنید") : undefined} onClick={() => put("/settings/live-trading", { enabled: true, phrase }, L("Live trading requested (still locked in this build)", "معامله واقعی درخواست شد (در این نسخه همچنان قفل)"))}>{L("Request live", "درخواست واقعی")}</Button>
               <Button onClick={() => put("/settings/live-trading", { enabled: false }, L("Live trading OFF", "معامله واقعی خاموش شد"))}>{L("Turn OFF", "خاموش")}</Button>
             </div>
+            <LiveGateSection on={on && tab === "security"} />
             <Row label={L("Local API token", "توکن API محلی")} hint={L("Generated per launch by the desktop shell", "در هر اجرا توسط پوسته دسکتاپ تولید می‌شود")}><Badge tone="pos">active</Badge></Row>
             <Row label={L("API bind address", "آدرس اتصال API")}><span className="num">127.0.0.1</span></Row>
             <Row label={L("Imported code execution", "اجرای کد وارداتی")}><Badge tone="neg">blocked</Badge></Row>
