@@ -76,6 +76,8 @@ class Settings(BaseSettings):
             raise ValueError(f"Cloud mode needs an explicit https CORS allowlist without wildcards or loopback origins: {bad}")
         if self.env == "production" and self.rate_limit_backend != "database":
             raise ValueError("Cloud production needs GTS_RATE_LIMIT_BACKEND=database (rate limits shared by all workers).")
+        if self.env == "production" and not self.require_tls:
+            raise ValueError("Cloud production cannot turn TLS enforcement off: GTS_REQUIRE_TLS=false is refused.")
         return self
 
     @field_validator("trading_enabled")

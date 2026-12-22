@@ -234,6 +234,21 @@ def test_cloud_settings_validation() -> None:
     Settings(**(ok | {"env": "production", "rate_limit_backend": "database"}))
 
 
+def test_cloud_production_refuses_tls_off(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Review N3: GTS_REQUIRE_TLS=false must not be accepted in cloud production (only in cloud dev/test behind a lab proxy)."""
+    ok = {"deployment_mode": "cloud", "api_host": "0.0.0.0", "auth_mode": "users", "cors_origins": ["https://gts.example.com"],  # noqa: S104
+          "env": "production", "rate_limit_backend": "database"}
+    with pytest.raises(ValidationError, match="TLS"):
+        Settings(**(ok | {"require_tls": False}))
+    monkeypatch.setenv("GTS_REQUIRE_TLS", "false")
+    with pytest.raises(ValidationError, match="TLS"):
+        Settings(**ok)
+    assert Settings(**(ok | {"env": "test"})).require_tls is False  # non-production cloud may still opt out
+    monkeypatch.delenv("GTS_REQUIRE_TLS")
+    assert Settings(**ok).require_tls is True
+    assert Settings(require_tls=False).require_tls is False  # local desktop mode: the setting has no effect there
+
+
 @pytest.fixture
 def cloud_client(monkeypatch, db_client):  # type: ignore[no-untyped-def]
     for k, v in {"GTS_DEPLOYMENT_MODE": "cloud", "GTS_API_HOST": "0.0.0.0", "GTS_AUTH_MODE": "users",  # noqa: S104
