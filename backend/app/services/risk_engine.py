@@ -62,7 +62,8 @@ def lock_account(db: Session, acc: TradingAccount) -> None:
     """Serialise risk-relevant writes per account: an UPDATE takes the row lock (PostgreSQL) / RESERVED lock (SQLite)
     and holds it until commit. Everything read after this sees the latest committed state."""
     db.execute(update(TradingAccount).where(TradingAccount.id == acc.id)
-               .values(lock_version=TradingAccount.lock_version + 1).execution_options(synchronize_session=False))
+               .values(lock_version=TradingAccount.lock_version + 1, updated_at=TradingAccount.updated_at)
+               .execution_options(synchronize_session=False))
 
 
 # ---------------------------------------------------------------------------------------------- quotes

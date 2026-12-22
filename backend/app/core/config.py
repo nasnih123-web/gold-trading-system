@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # Environment-level live trading switch. Must stay false: this build has no live order adapter. Live trading
     # additionally needs the owner's explicit in-app enabling, confirmed risk limits and a configured broker.
     trading_enabled: bool = False
+    # Paper engine loop: SL/TP and pending orders are evaluated every N seconds in the backend (0 = off; always off
+    # when env=test so tests drive process_market explicitly).
+    paper_process_interval_seconds: float = 5.0
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
@@ -25,11 +28,29 @@ from app.core.logging import configure_logging
 from app.core.security import require_local_token
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    cfg = get_settings()
+    stop = asyncio.Event()
+    task = None
+    if cfg.env != "test" and cfg.paper_process_interval_seconds > 0:
+        from app.services.paper_loop import loop
+
+        task = asyncio.create_task(loop(cfg.paper_process_interval_seconds, stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        if task is not None:
+            await task
+
+
 def create_app() -> FastAPI:
     configure_logging()
     cfg = get_settings()
     app = FastAPI(
-        title="Gold Trading System API", version=__version__, docs_url="/api/docs" if cfg.env != "production" else None
+        title="Gold Trading System API", version=__version__, docs_url="/api/docs" if cfg.env != "production" else None,
+        lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
