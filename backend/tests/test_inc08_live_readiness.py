@@ -434,3 +434,55 @@ def test_postgres_coordinator_recovery_and_unique_client_id(pg_client) -> None: 
             s2.commit()
         s2.rollback()
         assert G.evaluate(s2, u2, b)["status"] == "LIVE_ADAPTER_NOT_INCLUDED"
+
+
+# ---------------------------------------------------------------------------------------------- review N1: gate in code
+class _RecordingAdapter(SimulatorBroker):
+    """Not the FIXTURE simulator class itself (a subclass stands in for any future broker adapter): it must be gated."""
+
+    name = "recording"
+
+    def __init__(self) -> None:
+        super().__init__(fill_price=PX)
+        self.calls: list[str] = []
+
+    def submit(self, r):  # type: ignore[no-untyped-def]
+        self.calls.append("submit")
+        return super().submit(r)
+
+    def cancel(self, cid):  # type: ignore[no-untyped-def]
+        self.calls.append("cancel")
+        return super().cancel(cid)
+
+
+def test_coordinator_calls_live_gate_before_any_non_simulator_adapter_call(db, user) -> None:  # type: ignore[no-untyped-def]
+    b = _RecordingAdapter()
+    b.connect()
+    b.authenticate(BrokerCredentials("SIM", "Simulator", "mt5_password"))
+    c = ExecutionCoordinator(db, user, b, "SIM-0001")
+    c.reconcile()  # read-only: allowed
+    with pytest.raises(CoordinatorError) as ei:
+        c.submit(req("gate-1"))
+    assert ei.value.code == "LIVE_LOCKED" and "live_adapter" in ei.value.data["failed"]
+    assert ei.value.data["status"] == "LIVE_ADAPTER_NOT_INCLUDED"
+    assert b.calls == [] and b.receipts == {}  # the adapter was never called
+    assert db.scalars(select(BrokerOrder)).all() == []  # no intent persisted, so nothing is left NEW/UNKNOWN
+    assert db.scalars(select(AuditLog).where(AuditLog.action == "live.gate_refused")).first() is not None
+
+
+def test_coordinator_gate_also_guards_cancel(db, user) -> None:  # type: ignore[no-untyped-def]
+    s = sim(fill=None)  # resting order on the FIXTURE simulator (ungated)
+    c = coord(db, user, s)
+    c.submit(req("gate-c1", otype="LIMIT", price="1900"))
+    b = _RecordingAdapter()
+    b.connect()
+    b.authenticate(BrokerCredentials("SIM", "Simulator", "mt5_password"))
+    c2 = ExecutionCoordinator(db, user, b, "SIM-0001")
+    with pytest.raises(CoordinatorError) as ei:
+        c2.cancel("gate-c1")
+    assert ei.value.code == "LIVE_LOCKED" and b.calls == []
+
+
+def test_exact_simulator_class_is_the_only_ungated_adapter(db, user) -> None:  # type: ignore[no-untyped-def]
+    c = coord(db, user, sim())
+    assert c.submit(req("gate-sim")).state == S.FILLED.value

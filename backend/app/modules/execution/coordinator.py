@@ -10,6 +10,9 @@ Guarantees
   order (same request) or raises IDEMPOTENCY_CONFLICT (different request); it never calls the adapter again.
 * Transport failures (disconnect, timeout, unclassified error) move the order to UNKNOWN. Nothing is re-sent from
   UNKNOWN; reconcile() asks the broker `order_status(client_order_id)` instead.
+* Live Safety Gate in code (review finding N1): for every adapter that is not the in-memory FIXTURE SimulatorBroker
+  (exact class), submit() and cancel() call `live_gate.assert_live_allowed()` before the adapter is called and before
+  any intent is persisted; a refusal raises CoordinatorError("LIVE_LOCKED"). reconcile() only reads broker state.
 * Fail closed: while any order is UNKNOWN / SUBMITTING, or the last reconciliation found a ledger-vs-broker mismatch
   or could not complete, new submissions are refused (FAIL_CLOSED) until reconciliation is clean or the owner resolves
   the case through an audited resolution.
@@ -137,6 +140,21 @@ class ExecutionCoordinator:
             reasons.append("RECONCILIATION_NOT_CLEAN: the last reconciliation found a mismatch or could not complete")
         return reasons
 
+    # ------------------------------------------------------------------ live safety gate
+    def _require_live_gate(self) -> None:
+        """Every adapter except the in-memory FIXTURE simulator must pass the Live Safety Gate before it is called.
+        The simulator is matched by exact class, so a subclass or any other adapter is always gated."""
+        from app.modules.execution.simulator import SimulatorBroker
+
+        if type(self.adapter) is SimulatorBroker:
+            return
+        from app.services.live_gate import LiveLocked, assert_live_allowed
+
+        try:
+            assert_live_allowed(self.db, self.user, self.adapter)
+        except LiveLocked as e:
+            raise CoordinatorError("LIVE_LOCKED", str(e), {"status": e.status, "failed": e.failed}) from e
+
     # ------------------------------------------------------------------ submit / cancel
     def submit(self, req: BrokerOrderRequest) -> BrokerOrder:
         existing = self._row(req.client_order_id)
@@ -147,6 +165,7 @@ class ExecutionCoordinator:
         reasons = self.blocking_reasons()
         if reasons:
             raise CoordinatorError("FAIL_CLOSED", "new orders are refused until the order state is certain", {"reasons": reasons})
+        self._require_live_gate()  # before any intent is persisted and before the adapter is called
         row = BrokerOrder(user_id=self.user.id, adapter=self.adapter.name, account_ref=self.account_ref,
                           client_order_id=req.client_order_id, symbol=req.symbol, side=req.side, order_type=req.order_type,
                           volume=req.volume, price=req.price, stop_loss=req.stop_loss, take_profit=req.take_profit,
@@ -188,6 +207,7 @@ class ExecutionCoordinator:
             raise CoordinatorError("FAIL_CLOSED", "order state is UNKNOWN - reconcile before cancelling")
         if is_terminal(row.state):
             return row
+        self._require_live_gate()
         self._move(row, S.CANCEL_REQUESTED, "cancel")
         self.db.commit()
         try:
